@@ -6,9 +6,15 @@ import Setup from './screens/Setup';
 import './App.css';
 
 import RoundResults from './screens/RoundResults';
+import NoctambuleGame from './games/noctambule/NoctambuleGame';
 
 const GameContainer = () => {
-  const { gameState } = useGame();
+  const { gameState, setGameState } = useGame();
+
+  // Noctambule takes over the whole viewport, so it renders outside the container.
+  if (gameState === 'noctambule') {
+    return <NoctambuleGame onExit={() => setGameState('home')} />;
+  }
 
   return (
     <div className="app-container">
