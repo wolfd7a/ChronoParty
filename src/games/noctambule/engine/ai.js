@@ -212,6 +212,14 @@ export class Predator extends Walker {
     return e;
   }
 
+  /**
+   * Where it believes you are. Never your true position while you are hidden:
+   * a locker it did not see you enter is genuinely empty as far as it knows.
+   */
+  guess(p) {
+    return this.lastKnown || (p.hidden ? { x: this.x, y: this.y } : p);
+  }
+
   canSee(p) {
     if (p.hidden) return false;
     const d = this.distTo(p);
@@ -425,7 +433,7 @@ export class Predator extends Walker {
 
     if (this.timer <= 0 || (this.advance(dt, this.speed) && this.repathTimer <= 0)) {
       const wantVisible = Math.random() < 0.45;
-      const target = this.lastKnown || p;
+      const target = this.guess(p);
       const perch = this.pickPerch(target, p, wantVisible);
       if (perch) {
         this.setGoal(this.pf, perch.x, perch.y, true);
@@ -458,11 +466,12 @@ export class Predator extends Walker {
       world.onEvent('lostYou');
       return;
     }
-    const target = this.lastKnown || p;
+    const target = this.guess(p);
     this.setGoal(this.pf, target.x, target.y);
     if (this.repathTimer <= 0) this.setGoal(this.pf, target.x, target.y, true);
     this.advance(dt, this.speed);
-    if (d < 1.15) {
+    // Brushing past an unwitnessed locker is not finding you in it.
+    if (d < 1.15 && (!p.hidden || watched)) {
       this.state = PRED.TAKEDOWN;
       world.onEvent('takedown', this);
     }
@@ -477,7 +486,7 @@ export class Predator extends Walker {
    * caller falls back to an ordinary reposition.
    */
   maybeCeilingDrop(p, world) {
-    if (this.dropCooldown > 0 || this.awareness < 0.6) return false;
+    if (p.hidden || this.dropCooldown > 0 || this.awareness < 0.6) return false;
     // Not every opportunity is taken; predictability is the enemy here.
     if (Math.random() > 0.55) return false;
 
@@ -538,15 +547,20 @@ export class Predator extends Walker {
     if (this.dropTimer <= 0) {
       this.dropPhase = null;
       this.state = PRED.HUNT;
-      this.lastKnown = { x: p.x, y: p.y };
-      this.lastSeen = 0;
-      this.awareness = 1;
+      if (!p.hidden) {
+        this.lastKnown = { x: p.x, y: p.y };
+        this.lastSeen = 0;
+        this.awareness = 1;
+      } else {
+        // You got into a locker during the drop: it lands on nothing.
+        this.awareness = Math.min(this.awareness, 0.7);
+      }
     }
   }
 
   enterPerch(p, world) {
     if (this.maybeCeilingDrop(p, world)) return;
-    const target = this.lastKnown || p;
+    const target = this.guess(p);
     const perch = this.pickPerch(target, p, false) || this.randomPerch();
     this.state = PRED.PERCH;
     this.timer = 0.9 + Math.random() * 1.4;

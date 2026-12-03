@@ -307,7 +307,9 @@ export default function NoctambuleGame({ onExit }) {
 
       <div className="nct-hud">
         {hud?.inLocker && (
-          <div className={`nct-locker ${hud.lockerWitnessed ? 'seen' : ''}`} aria-hidden="true" />
+          <div className={`nct-locker ${hud.lockerWitnessed ? 'seen' : ''}`} aria-hidden="true">
+            <div className="nct-locker-slats" />
+          </div>
         )}
         <div className="nct-danger" style={{ opacity: dangerOpacity }} />
         {!paused && <div className="nct-reticle" />}

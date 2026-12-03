@@ -401,7 +401,8 @@ export class Game {
 
     this.heat = Math.max(0, this.heat - dt * 0.012);
     this.updateDread(dt);
-    this.audio.update(dt, this.dread, this.player.crouching ? 0.35 : 0);
+    // Inside a locker the world goes muffled behind the door.
+    this.audio.update(dt, this.dread, this.hiddenIn ? 0.82 : this.player.crouching ? 0.35 : 0);
 
     for (const m of this.messages) m.t -= dt;
     this.messages = this.messages.filter((m) => m.t > 0);

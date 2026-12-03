@@ -518,34 +518,33 @@
 }
 
 /* ---- locker: the view through the vent slats ---------------------- */
+/* Two layers: the door itself (unmasked, opaque outside the vent panel) and
+   the slats (masked to the panel). One masked element would clip the door
+   too and leave the screen corners see-through. */
 .nct-locker {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background:
-    repeating-linear-gradient(
-      180deg,
-      rgba(3, 4, 6, 0.94) 0px,
-      rgba(3, 4, 6, 0.94) 15px,
-      rgba(3, 4, 6, 0.25) 19px,
-      rgba(3, 4, 6, 0) 22px,
-      rgba(3, 4, 6, 0) 40px,
-      rgba(3, 4, 6, 0.3) 43px,
-      rgba(3, 4, 6, 0.94) 46px
-    );
-  -webkit-mask-image: radial-gradient(ellipse 62% 48% at 50% 46%, #000 55%, transparent 100%);
-  mask-image: radial-gradient(ellipse 62% 48% at 50% 46%, #000 55%, transparent 100%);
-  box-shadow: inset 0 0 0 100vmax rgba(3, 4, 6, 0.0);
-  animation: nct-breathe 3.6s ease-in-out infinite;
+  background: radial-gradient(ellipse 60% 46% at 50% 46%, transparent 62%, rgba(3, 4, 6, 0.985) 80%);
 }
-.nct-locker::before {
-  /* everything outside the slat panel is the inside of the door */
-  content: '';
+.nct-locker-slats {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 64% 50% at 50% 46%, transparent 60%, rgba(3, 4, 6, 0.98) 78%);
+  background: repeating-linear-gradient(
+    180deg,
+    rgba(3, 4, 6, 0.94) 0px,
+    rgba(3, 4, 6, 0.94) 15px,
+    rgba(3, 4, 6, 0.25) 19px,
+    rgba(3, 4, 6, 0) 22px,
+    rgba(3, 4, 6, 0) 40px,
+    rgba(3, 4, 6, 0.3) 43px,
+    rgba(3, 4, 6, 0.94) 46px
+  );
+  -webkit-mask-image: radial-gradient(ellipse 62% 48% at 50% 46%, #000 70%, transparent 100%);
+  mask-image: radial-gradient(ellipse 62% 48% at 50% 46%, #000 70%, transparent 100%);
+  animation: nct-breathe 3.6s ease-in-out infinite;
 }
-.nct-locker.seen { animation-duration: 0.9s; }
+.nct-locker.seen .nct-locker-slats { animation-duration: 0.9s; }
 .nct-locker.seen::after {
   content: '';
   position: absolute;
