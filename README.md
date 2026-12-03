@@ -3,7 +3,7 @@
 A React + Vite app containing two games:
 
 - **Chrono-Party** — the original three-round, two-team card-guessing party game.
-- **P.O.N.** — a browser clone of the first-person stealth heist horror game, added under `src/games/pon/`.
+- **Noctambule** — a first-person stealth heist horror game, under `src/games/noctambule/`.
 
 ```bash
 npm install
@@ -14,13 +14,12 @@ npm run lint
 
 ---
 
-## P.O.N.
+## Noctambule
 
-A single-player, browser-native take on [P.O.N.](https://store.steampowered.com/app/3864580),
-the co-op stealth crime-horror game in which you are the criminal and the thing
-hunting you is the closest thing the city has to a superhero. The original is a
-1–4 player first-person heist game against an AI "super predator"; this clone
-keeps the premise and the pressure, and drops the co-op.
+A single-player, browser-native stealth heist with a horror problem. You are
+the thief. The thing hunting you through the building is **the Warden** — not a
+guard and not the police, but something the bank's insurers keep on retainer
+for nights like this one.
 
 You are inside Meridian Trust at 03:40. Take **six pieces** out of the building,
 at least **two of them data**, and reach the fire stairwell.
@@ -31,9 +30,9 @@ at least **two of them data**, and reach the fire stairwell.
 |---|---|---|
 | **Cameras** | Sweep a fixed arc; fill a detection meter rather than tripping instantly | Information |
 | **Drones** | Patrol corridors, hear every noise event, chase on sight | Your position |
-| **The predator** | patrol → investigate → stalk → hunt → perch | The run |
+| **The Warden** | patrol → investigate → stalk → hunt → perch, and it checks lockers | The run |
 
-The predator is **faster than a sprinting player, on purpose.** You cannot win a
+The Warden is **faster than a sprinting player, on purpose.** You cannot win a
 footrace. You break line of sight, kill the torch, crouch, and let it lose the
 thread. Its signature move is to close in a wide arc, stop somewhere you can
 just barely see it, hold for a beat, and be gone — then reappear somewhere you
@@ -48,17 +47,53 @@ are arrested.
 Its entrance is not a walk down the corridor. When it has a fix on you and a
 clear spot ahead of you, the building starts to complain overhead — dust comes
 down, the concrete groans, and you get about a second to work out that the
-ceiling is the problem. Then it drops, cape flared, into a three-point landing
+ceiling is the problem. Then it drops, coat blown open, into a crouched landing
 two metres in front of you: screen shake, a dust and ember burst, and the room
-flashing cold blue off its eyes.
+flashing cold violet off its lens.
 
 The one-second warning is the whole design. A jump scare you could not have
 seen coming is just a noise; one you *could* have read is a mistake you made.
 
+### The Warden
+
+An original design built to read at a glance in the dark: far too tall and too
+thin, arms that hang past the knee, a greatcoat whose hem has rotted into
+strips, a deep hood around a smooth mask, and instead of eyes a single vertical
+slit of three lenses. At corridor distance you see a hunched column and a
+vertical line of light — and that is the thing you learn to fear.
+
+It wakes at a different far perch every run, so the opening is never solved.
+
+### Lockers
+
+Thirteen lockers and cabinets, one per room and a few in the corridors. Climb in
+(`E`) and the Warden, the drones and the cameras lose you — you look out
+through the vent slats, the mix goes muffled, and you get your stamina and
+battery back.
+
+A locker is a bet, not a panic button:
+
+- **If it watched you get in, it walks over and drags you out.**
+- Having lost you, it may decide to check the lockers nearest to where it last
+  had you (more often on harder contracts). You hear the door wrenched open.
+  So hiding right where you were seen is the worst place to do it; break line
+  of sight first, then hide somewhere else.
+
+### Contract piece and grade
+
+One data item per run is the piece the client actually wants. It pays triple,
+it glows, and it is somewhere different every time.
+
+Getting out with the quota ends the run; the **grade** (S to D) is what makes
+the next one worth doing. It adds the take, a stealth bonus that is docked
+every time something gets a proper look at you, and a clock bonus; it
+subtracts strikes used and leaving Wren behind; then it is scaled by contract
+difficulty. Every term pulls against another — greed slows you down, speed
+costs you stealth — and the best score per contract is kept in the browser.
+
 ### Wren
 
-The real game is 1-4 player co-op, so rather than pretend a solo run is the
-whole thing, you get a partner. Wren is physically in the level with you. She
+You get a partner. Wren is physically in the level with you. She
 talks — actual speech, via the browser's own speech synthesis, with subtitles
 and a radio click either side — and she acts:
 
@@ -66,7 +101,7 @@ and a radio click either side — and she acts:
   and the ceiling when it starts moving
 - pockets anything she walks over, which counts toward the take
 - freezes and goes quiet on her own when it gets close
-- **on `3`, goes and makes noise somewhere else.** The predator hears it and
+- **on `3`, goes and makes noise somewhere else.** The Warden hears it and
   goes to look. This is the only way to move it off you on purpose.
 
 She is a target too, which is what makes any of that matter. If it reaches her
@@ -86,7 +121,7 @@ the accessible path when speech synthesis is unavailable.
 | `Shift` | Sprint. Loud, and it burns stamina |
 | `Ctrl` / `C` | Crouch. Quiet, slow |
 | `F` | Torch. It lets you see; it also lets you be seen |
-| `E` | Take loot / hold to hack a terminal or revive Wren / extract |
+| `E` | Take loot · hide in / step out of a locker · hold to hack a terminal or revive Wren · extract |
 | `G` | Throw a bolt — a loud noise somewhere you are not |
 | `1` `2` `3` | Wren: follow / hold position / go make noise elsewhere |
 | `Tab` | Tactical tablet: floorplan, remaining take, contact sector |
@@ -101,10 +136,10 @@ No engine, no game library, and **no binary assets** — every wall texture,
 normal map, sprite and sound is generated at runtime.
 
 ```
-src/games/pon/
-  PonGame.jsx        React shell: briefing, HUD, pause, results
+src/games/noctambule/
+  NoctambuleGame.jsx React shell: briefing, HUD, locker view, pause, results
   TabletMap.jsx      the in-fiction floorplan
-  pon.css            all styling, scoped under .pon
+  noctambule.css     all styling, scoped under .nct
   engine/
     textures.js      procedural albedo atlas + derived normal/roughness/emissive
     level.js         the building — rooms carved from solid, baked lightmap
@@ -113,7 +148,8 @@ src/games/pon/
     renderer.js      per-pixel software raycaster (Retro, and the fallback)
     gl/glutil.js     small WebGL2 helpers
     gl/shaders.js    GLSL: scene, sprites, bloom, composite
-    ai.js            predator FSM (incl. the ceiling drop), drones, cameras
+    ai.js            the Warden's FSM (ceiling drop, locker search), drones, cameras
+    score.js         end-of-run grade and per-contract best
     companion.js     Wren: behaviour, orders, and her bark book
     voice.js         speech synthesis with priorities, cooldowns and subtitles
     particles.js     dust, sparks and debris
@@ -132,6 +168,14 @@ gain comes from.
 
 - Normal-mapped GGX surfaces. Normals are Sobel-derived from each texture's own
   luminance at load; roughness and metalness are per material.
+- Parallax occlusion mapping close up. The same luminance, blurred and
+  stretched, is packed into albedo alpha as a height field, so the parallax and
+  the shading agree: mortar recedes between bricks and floor grating has real
+  depth. Step count adapts to the viewing angle and it fades out by 5.5 m.
+- Standing water. Two octaves of value noise put puddles on hard floors (never
+  on carpet or grating), with a damp shoreline, a faint shiver, and the
+  reflection ray at full strength — the corridor and every light in it
+  mirror in them.
 - The baked lightmap has no direction, so its *spatial gradient* stands in for
   one — that is what makes brick and grating read as geometry rather than
   wallpaper.
@@ -140,7 +184,7 @@ gain comes from.
   can occlude it, so the volumetrics need no shadow march.
 - Reflections come nearly free: reflect the view ray, run the DDA again,
   Fresnel-mix. Polished marble and wet grating actually mirror the room.
-- Dynamic point lights — the predator's eye glow, Wren's visor, drone strobes —
+- Dynamic point lights — the Warden's lens, Wren's visor, drone strobes —
   cast real shadows via a third DDA.
 - Ambient occlusion read straight off the grid. No screen-space pass and no
   temporal filter: the world is boxes, so the occluders are known exactly and a
@@ -150,8 +194,16 @@ gain comes from.
   the occlusion is already baked in. Dust drifts through it.
 - Soft contact shadows under characters, which is the difference between a
   sprite standing in the room and a sticker floating in front of it.
-- HDR throughout, then bright-pass bloom, ACES filmic tonemapping, chromatic
-  aberration, vignette, grain and pre-quantisation dither.
+- Sprites are relit by the dynamic lights. A billboard has no normal, but its
+  alpha gradient implies one at the silhouette, which is enough to wrap a
+  drone's red strobe around the Warden's coat and give it a rim.
+- HDR throughout, then bright-pass bloom, an anamorphic streak off bright
+  sources, ACES filmic tonemapping, chromatic aberration, vignette, grain and
+  pre-quantisation dither.
+- Camera motion blur. Rotation dominates in a first-person game and moves
+  every pixel by the same amount, so one screen-space vector per frame is the
+  whole velocity buffer — computed from angular velocity and a fixed shutter so
+  the amount of blur does not depend on frame rate.
 - Renders at native resolution, so no upscale blur.
 
 **Retro — software.** The original per-pixel raycaster into an `ImageData`
@@ -169,7 +221,7 @@ most, never up, so it cannot oscillate) if it stays bad for a couple of seconds.
 
 **Light is a mechanic, not decoration.** `brightnessAt()` reads the same baked
 lightmap the renderer draws from, and feeds straight into how easily the
-predator picks you up. The lobby is the brightest room in the building and the
+Warden picks you up. The lobby is the brightest room in the building and the
 worst place to stand; the vault is emergency red; the service shaft is one dying
 sodium fixture and a lot of nothing.
 
@@ -184,5 +236,5 @@ the gaps. Every room has at least two ways out so a chase always has somewhere
 to go — except the vault, whose second exit is a maintenance hatch most players
 never find.
 
-In development, `window.__PON__` exposes the running `Game` instance for
+In development, `window.__NCT__` exposes the running `Game` instance for
 poking at from the console.

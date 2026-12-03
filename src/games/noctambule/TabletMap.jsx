@@ -52,6 +52,12 @@ export default function TabletMap({ level, hud }) {
       }
     }
 
+    // lockers: hollow squares, so they read as places rather than pickups
+    g.strokeStyle = 'rgba(200, 166, 255, 0.75)';
+    for (const l of level.lockers || []) {
+      g.strokeRect((l.x - 0.35) * CELL, (l.y - 0.35) * CELL, CELL * 0.7, CELL * 0.7);
+    }
+
     // room labels
     g.font = '7px ui-monospace, monospace';
     g.textAlign = 'center';

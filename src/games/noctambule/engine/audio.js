@@ -208,7 +208,7 @@ export class AudioEngine {
     src.stop(t + 0.3);
   }
 
-  /** Cape displacing air, somewhere off to your left. */
+  /** A long coat displacing air, somewhere off to your left. */
   whoosh(dx, dy, cam, strength = 1) {
     if (!this.ctx) return;
     const ctx = this.ctx;

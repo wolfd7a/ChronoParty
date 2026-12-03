@@ -1028,20 +1028,20 @@ export const CEIL = { PANEL: 0, CONCRETE: 1 };
  * `emit` extracts self-lit texels — the server LEDs are the main customer.
  */
 const SURFACE = {
-  concrete: { bump: 1.5, rough: 0.93, roughVar: 0.1, metal: 0.0, emit: 0 },
-  marble: { bump: 0.45, rough: 0.2, roughVar: 0.14, metal: 0.03, emit: 0 },
-  steel: { bump: 0.9, rough: 0.34, roughVar: 0.16, metal: 0.85, emit: 0 },
-  office: { bump: 1.1, rough: 0.95, roughVar: 0.06, metal: 0.0, emit: 0 },
-  server: { bump: 1.7, rough: 0.52, roughVar: 0.2, metal: 0.35, emit: 4.2 },
-  brick: { bump: 2.4, rough: 0.96, roughVar: 0.08, metal: 0.0, emit: 0 },
-  glass: { bump: 0.25, rough: 0.06, roughVar: 0.04, metal: 0.2, emit: 0.25 },
-  door: { bump: 1.3, rough: 0.42, roughVar: 0.18, metal: 0.7, emit: 0 },
-  floorConcrete: { bump: 1.3, rough: 0.9, roughVar: 0.12, metal: 0.0, emit: 0 },
-  floorMarble: { bump: 0.4, rough: 0.15, roughVar: 0.12, metal: 0.04, emit: 0 },
-  floorGrate: { bump: 2.0, rough: 0.45, roughVar: 0.2, metal: 0.8, emit: 0 },
-  floorCarpet: { bump: 1.6, rough: 0.99, roughVar: 0.04, metal: 0.0, emit: 0 },
-  ceilPanel: { bump: 1.0, rough: 0.9, roughVar: 0.08, metal: 0.0, emit: 0 },
-  ceilConcrete: { bump: 1.4, rough: 0.93, roughVar: 0.08, metal: 0.0, emit: 0 },
+  concrete: { bump: 1.5, rough: 0.93, roughVar: 0.1, metal: 0.0, emit: 0, pom: 0.018 },
+  marble: { bump: 0.45, rough: 0.2, roughVar: 0.14, metal: 0.03, emit: 0, pom: 0.0 },
+  steel: { bump: 0.9, rough: 0.34, roughVar: 0.16, metal: 0.85, emit: 0, pom: 0.012 },
+  office: { bump: 1.1, rough: 0.95, roughVar: 0.06, metal: 0.0, emit: 0, pom: 0.01 },
+  server: { bump: 1.7, rough: 0.52, roughVar: 0.2, metal: 0.35, emit: 4.2, pom: 0.03 },
+  brick: { bump: 2.4, rough: 0.96, roughVar: 0.08, metal: 0.0, emit: 0, pom: 0.04 },
+  glass: { bump: 0.25, rough: 0.06, roughVar: 0.04, metal: 0.2, emit: 0.25, pom: 0.0 },
+  door: { bump: 1.3, rough: 0.42, roughVar: 0.18, metal: 0.7, emit: 0, pom: 0.016 },
+  floorConcrete: { bump: 1.3, rough: 0.9, roughVar: 0.12, metal: 0.0, emit: 0, pom: 0.012 },
+  floorMarble: { bump: 0.4, rough: 0.15, roughVar: 0.12, metal: 0.04, emit: 0, pom: 0.0 },
+  floorGrate: { bump: 2.0, rough: 0.45, roughVar: 0.2, metal: 0.8, emit: 0, pom: 0.035 },
+  floorCarpet: { bump: 1.6, rough: 0.99, roughVar: 0.04, metal: 0.0, emit: 0, pom: 0.008 },
+  ceilPanel: { bump: 1.0, rough: 0.9, roughVar: 0.08, metal: 0.0, emit: 0, pom: 0.02 },
+  ceilConcrete: { bump: 1.4, rough: 0.93, roughVar: 0.08, metal: 0.0, emit: 0, pom: 0.012 },
 };
 
 /** Layer order in the surface array texture: walls 1-8, floors, ceilings. */
@@ -1123,6 +1123,39 @@ function deriveEmissive(tex, props) {
 }
 
 /** Flatten a list of same-sized RGBA maps into one array-texture upload. */
+/**
+ * Copy of an albedo layer with a height field in alpha, for parallax occlusion
+ * mapping. Height is the same luminance the normal map was Sobel'd from — so
+ * the parallax and the shading agree — softened by one box blur and stretched
+ * to the full 0-1 range between the 4th and 96th percentile, since most of
+ * these textures live in a narrow, dark band.
+ */
+function withHeight(tex) {
+  const { w, h, data } = tex;
+  const out = new Uint8Array(data);
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    lum[i] = data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114;
+  }
+  const blur = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let acc = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) acc += lum[((y + dy + h) % h) * w + ((x + dx + w) % w)];
+      }
+      blur[y * w + x] = acc / 9;
+    }
+  }
+  const sorted = Array.from(blur).sort((a, b) => a - b);
+  const lo = sorted[Math.floor(sorted.length * 0.04)];
+  const hi = Math.max(lo + 1, sorted[Math.floor(sorted.length * 0.96)]);
+  for (let i = 0; i < w * h; i++) {
+    out[i * 4 + 3] = Math.max(0, Math.min(255, ((blur[i] - lo) / (hi - lo)) * 255));
+  }
+  return out;
+}
+
 function packLayers(maps, size) {
   const stride = size * size * 4;
   const out = new Uint8Array(stride * maps.length);
@@ -1161,14 +1194,16 @@ export function buildSurfaceArrays() {
   const emissive = [];
   const metal = [];
   const rough = [];
+  const pom = [];
   for (const key of SURFACE_ORDER) {
     const tex = source[key];
     const props = SURFACE[key];
-    albedo.push(tex.data);
+    albedo.push(withHeight(tex));
     normal.push(deriveNormalRough(tex, props));
     emissive.push(deriveEmissive(tex, props));
     metal.push(props.metal);
     rough.push(props.rough);
+    pom.push(props.pom || 0);
   }
   glCached = {
     size: TEX_SIZE,
@@ -1178,6 +1213,7 @@ export function buildSurfaceArrays() {
     emissive: packLayers(emissive, TEX_SIZE),
     metal: new Float32Array(metal),
     rough: new Float32Array(rough),
+    pom: new Float32Array(pom),
   };
   return glCached;
 }

@@ -31,12 +31,12 @@ const MAX_LIGHTS = 6;
 /** quality (the shared detail knob) -> GPU feature set. */
 function tier(quality) {
   if (quality <= 240) {
-    return { scale: 0.75, vol: 0, reflect: 0, blurs: 2, dprMax: 1, bloom: 0.7 };
+    return { scale: 0.75, vol: 0, reflect: 0, blurs: 2, dprMax: 1, bloom: 0.7, pom: 0, streak: 0, mblur: 0 };
   }
   if (quality <= 320) {
-    return { scale: 1.0, vol: 14, reflect: 1, blurs: 3, dprMax: 1.5, bloom: 0.9 };
+    return { scale: 1.0, vol: 14, reflect: 1, blurs: 3, dprMax: 1.5, bloom: 0.9, pom: 8, streak: 0.16, mblur: 1 };
   }
-  return { scale: 1.0, vol: 26, reflect: 1, blurs: 4, dprMax: 2, bloom: 1.0 };
+  return { scale: 1.0, vol: 26, reflect: 1, blurs: 4, dprMax: 2, bloom: 1.0, pom: 14, streak: 0.2, mblur: 1 };
 }
 
 export class GLRenderer {
@@ -89,6 +89,7 @@ export class GLRenderer {
     this.texNormal = mk(s.normal);
     this.texEmissive = mk(s.emissive);
     this.metal = s.metal;
+    this.pom = s.pom;
 
     const sp = buildSpriteArray();
     this.texSprites = createTextureArray(gl, {
@@ -240,7 +241,8 @@ export class GLRenderer {
   render(s) {
     if (!this.targets) return;
     const gl = this.gl;
-    const t = tier(this.quality);
+    // `override` lets a profiler switch single features off without a rebuild.
+    const t = this.override ? { ...tier(this.quality), ...this.override } : tier(this.quality);
     const { iw, ih } = this;
     this.uploadLevel(s.level);
 
@@ -267,6 +269,9 @@ export class GLRenderer {
     gl.uniform1f(P.u.uFlickerAmt, s.flicker);
     gl.uniform1f(P.u.uTime, s.time);
     gl.uniform1fv(P.u.uMetal, this.metal);
+    gl.uniform1fv(P.u.uPom, this.pom);
+    gl.uniform1i(P.u.uPomSteps, t.pom);
+    gl.uniform1f(P.u.uWet, t.wet ?? s.wet ?? 1);
 
     const fl = s.flashlight;
     gl.uniform1f(P.u.uTorchOn, fl.on ? 1 : 0);
@@ -289,6 +294,7 @@ export class GLRenderer {
     gl.uniform1i(P.u.uNumLights, lights.length);
     gl.uniform4fv(P.u.uLightPos, this.lightPos);
     gl.uniform4fv(P.u.uLightCol, this.lightCol);
+    this.numLights = lights.length;
 
     gl.uniform1i(P.u.uVolSteps, t.vol);
     gl.uniform1i(P.u.uReflect, t.reflect);
@@ -365,7 +371,40 @@ export class GLRenderer {
     gl.uniform1f(C.u.uBlind, s.blind || 0);
     gl.uniform1f(C.u.uAberration, 1);
     gl.uniform2f(C.u.uRes, iw, ih);
+    const mv = t.mblur ? this.cameraMotion(s) : [0, 0];
+    gl.uniform2f(C.u.uBlurVec, mv[0], mv[1]);
+    gl.uniform1f(C.u.uStreak, t.streak);
     drawFullscreen(gl);
+  }
+
+  /**
+   * Screen-space camera motion for the blur, as velocity times a fixed
+   * shutter rather than per-frame delta, so the amount of blur does not
+   * depend on the frame rate. Clamped so a teleport (respawn, climbing into a
+   * locker) costs one soft frame rather than a smear.
+   */
+  cameraMotion(s) {
+    const yaw = Math.atan2(s.cam.dirY, s.cam.dirX);
+    const hz = s.horizonN || 0;
+    const prev = this.prevCam;
+    this.prevCam = { yaw, hz, time: s.time };
+    if (!prev) return [0, 0];
+    const dt = s.time - prev.time;
+    if (dt <= 1e-4) return [0, 0];
+    let dYaw = yaw - prev.yaw;
+    if (dYaw > Math.PI) dYaw -= Math.PI * 2;
+    if (dYaw < -Math.PI) dYaw += Math.PI * 2;
+    const planeLen = Math.hypot(s.cam.planeX, s.cam.planeY) || 0.72;
+    const shutter = 1 / 60;
+    let du = ((dYaw / dt) * shutter) / (2 * planeLen);
+    let dv = (((hz - prev.hz) / dt) * shutter);
+    const len = Math.hypot(du, dv);
+    const max = 0.035;
+    if (len > max) {
+      du *= max / len;
+      dv *= max / len;
+    }
+    return [du, dv];
   }
 
   drawSprites(s, horizonPx, fogDensity, fog) {
@@ -432,6 +471,9 @@ export class GLRenderer {
     gl.uniform1f(S.u.uTorchRange, fl.range);
     gl.uniform1f(S.u.uFogDensity, fogDensity);
     gl.uniform3f(S.u.uFogColor, fog[0], fog[1], fog[2]);
+    gl.uniform1i(S.u.uNumLights, this.numLights || 0);
+    gl.uniform4fv(S.u.uLightPos, this.lightPos);
+    gl.uniform4fv(S.u.uLightCol, this.lightCol);
     bindTex(gl, 0, gl.TEXTURE_2D_ARRAY, this.texSprites, S.u.uSprites);
     bindTex(gl, 1, gl.TEXTURE_2D, T.sceneDepth, S.u.uSceneDepth);
     bindTex(gl, 2, gl.TEXTURE_2D, this.texLight, S.u.uLight);

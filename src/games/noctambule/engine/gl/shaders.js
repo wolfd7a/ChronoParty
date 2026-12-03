@@ -58,6 +58,9 @@ uniform sampler2DArray uAlbedo;
 uniform sampler2DArray uNormal;   // rgb tangent normal, a roughness
 uniform sampler2DArray uEmissive;
 uniform float uMetal[14];
+uniform float uPom[14];       // parallax depth per layer, in uv units
+uniform int   uPomSteps;      // 0 disables parallax occlusion mapping
+uniform float uWet;           // puddle coverage on hard floors
 
 uniform float uTime;
 uniform float uTorchOn;
@@ -234,6 +237,60 @@ float dustAt(vec3 p, float t) {
            * sin(p.z * 5.3 + t * 0.17);
 }
 
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
+             mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+/**
+ * Standing water on hard floors: two octaves of value noise, thresholded. The
+ * edge band is "damp" — darker but still rough — so a puddle has a shoreline
+ * instead of a cut-out edge. Returns (puddle, damp).
+ */
+vec2 wetness(vec2 p) {
+  float n = vnoise(p * 0.42) * 0.62 + vnoise(p * 1.45 + 17.3) * 0.38;
+  return vec2(smoothstep(0.62, 0.67, n), smoothstep(0.52, 0.62, n)) * uWet;
+}
+
+/**
+ * Parallax occlusion mapping against the height field packed in albedo alpha.
+ * Vt is the surface-to-eye vector in the layer's uv frame (z along the
+ * normal). Steep-parallax march, then a linear refine between the last two
+ * samples. Only ever run close up, where it is visible and the step count
+ * is affordable.
+ */
+vec2 parallaxUV(vec2 uv, int layer, vec3 Vt, float depth) {
+  // Few steps head-on, where the offset is small; the full count only at
+  // grazing angles, where the layers would otherwise visibly slice.
+  int steps = int(mix(float(uPomSteps), 4.0, clamp(Vt.z, 0.0, 1.0)));
+  float n = float(steps);
+  vec2 dUV = -Vt.xy / max(Vt.z, 0.3) * depth / n;
+  float layerD = 1.0 / n;
+  float curD = 0.0;
+  vec2 cur = uv;
+  float d = 1.0 - textureLod(uAlbedo, vec3(cur, float(layer)), 1.0).a;
+  for (int i = 0; i < 16; i++) {
+    if (i >= steps || curD >= d) break;
+    cur += dUV;
+    curD += layerD;
+    d = 1.0 - textureLod(uAlbedo, vec3(cur, float(layer)), 1.0).a;
+  }
+  vec2 prev = cur - dUV;
+  float after = d - curD;
+  float before = (1.0 - textureLod(uAlbedo, vec3(prev, float(layer)), 1.0).a) - curD + layerD;
+  float w = after / min(after - before, -1e-4);
+  return mix(cur, prev, clamp(w, 0.0, 1.0));
+}
+
 /** Trowbridge-Reitz specular, single term, no multiscatter compensation. */
 float ggx(vec3 N, vec3 V, vec3 L, float rough) {
   vec3 H = normalize(V + L);
@@ -288,12 +345,6 @@ void main() {
   vec3 col = vec3(0.0);
 
   if (h.hit) {
-    vec3 alb = texture(uAlbedo, vec3(h.uv, float(h.layer))).rgb;
-    vec4 nr  = texture(uNormal, vec3(h.uv, float(h.layer)));
-    vec3 emi = texture(uEmissive, vec3(h.uv, float(h.layer))).rgb;
-    float rough = clamp(nr.a, 0.03, 1.0);
-    float metal = uMetal[h.layer];
-
     // Tangent frame per face orientation.
     vec3 N = h.n;
     vec3 T, B;
@@ -304,8 +355,44 @@ void main() {
       T = vec3(1.0, 0.0, 0.0);
       B = vec3(0.0, N.z > 0.0 ? 1.0 : -1.0, 0.0);
     }
+
+    // Puddles first: standing water is flat, so it switches parallax off.
+    // Not on carpet (it soaks) or grating (it drains).
+    vec2 wet = (h.kind == 1 && h.layer != 11 && h.layer != 10) ? wetness(h.p.xy) : vec2(0.0);
+
+    vec2 uv = h.uv;
+    float pomDepth = uPom[h.layer] * (1.0 - wet.x);
+    if (uPomSteps > 0 && pomDepth > 0.0 && h.t < 5.5) {
+      // uv axes: walls use (T, B); floors and ceilings both map uv = world xy.
+      vec3 Tu = h.kind == 0 ? T : vec3(1.0, 0.0, 0.0);
+      vec3 Bu = h.kind == 0 ? B : vec3(0.0, 1.0, 0.0);
+      vec3 Vt = vec3(dot(V, Tu), dot(V, Bu), dot(V, h.n));
+      // Fade out with distance so there is no visible pop at the cut-off.
+      uv = parallaxUV(h.uv, h.layer, Vt, pomDepth * smoothstep(5.5, 3.0, h.t));
+    }
+
+    vec3 alb = texture(uAlbedo, vec3(uv, float(h.layer))).rgb;
+    vec4 nr  = texture(uNormal, vec3(uv, float(h.layer)));
+    vec3 emi = texture(uEmissive, vec3(uv, float(h.layer))).rgb;
+    float rough = clamp(nr.a, 0.03, 1.0);
+    float metal = uMetal[h.layer];
+
     vec3 tn = nr.rgb * 2.0 - 1.0;
     N = normalize(T * tn.x + B * tn.y + N * tn.z);
+
+    if (wet.y > 0.0) {
+      // Damp ground darkens; standing water goes mirror-flat with a faint
+      // shiver from the air moving over it.
+      alb *= mix(1.0, 0.62, wet.y);
+      alb *= mix(1.0, 0.7, wet.x);
+      rough = mix(rough, rough * 0.6, wet.y);
+      rough = mix(rough, 0.035, wet.x);
+      vec2 rip = vec2(
+        vnoise(h.p.xy * 9.0 + vec2(uTime * 0.35, 0.0)) - 0.5,
+        vnoise(h.p.yx * 9.0 + vec2(0.0, uTime * 0.3)) - 0.5);
+      N = normalize(mix(N, normalize(vec3(rip * 0.05, 1.0)), wet.x));
+      metal = mix(metal, 0.0, wet.x);
+    }
 
     vec3 f0 = mix(vec3(0.04), alb, metal);
     vec3 diffAlb = alb * (1.0 - metal);
@@ -377,7 +464,7 @@ void main() {
           float ndv = max(dot(N, V), 0.0);
           vec3 F = fresnel(f0, ndv);
           // Rough surfaces get a weaker, flatter reflection instead of a blur.
-          col += refl * F * smoothstep(0.42, 0.05, rough);
+          col += refl * F * smoothstep(0.42, 0.05, rough) * (1.0 + wet.x * 0.6);
         }
       }
     }
@@ -460,6 +547,7 @@ out float vGlow;
 out float vLightMul;
 out vec2  vWorld;
 out float vDepth;
+out float vZ;
 
 void main() {
   vec2 rel = iPosSize.xy - uCam;
@@ -490,6 +578,7 @@ void main() {
   vLightMul = iParams.z;
   vWorld = iPosSize.xy;
   vDepth = tY;
+  vZ = z;
 }`;
 
 export const SPRITE_FS = `#version 300 es
@@ -501,8 +590,13 @@ in float vGlow;
 in float vLightMul;
 in vec2  vWorld;
 in float vDepth;
+in float vZ;
 
 out vec4 oColor;
+
+uniform int   uNumLights;
+uniform vec4  uLightPos[6];
+uniform vec4  uLightCol[6];
 
 uniform sampler2DArray uSprites;
 uniform sampler2D uSceneDepth;
@@ -539,6 +633,35 @@ void main() {
     float cone = pow(smoothstep(uTorchCos, 1.0, cosA), 1.6);
     float atten = max(0.0, 1.0 - dist / uTorchRange);
     lit += vec3(1.0, 0.96, 0.88) * uTorchI * cone * atten * atten * 1.4;
+  }
+
+  // A billboard has no normal, but its silhouette implies one: the alpha
+  // gradient points outward at the edges. That is enough to wrap a coloured
+  // light around a figure and give it a rim — the drone strobe catching the
+  // edge of the Warden's coat — which is most of what makes a sprite sit in
+  // the room rather than on top of it.
+  vec2 ts = 1.0 / vec2(textureSize(uSprites, 0).xy);
+  float aL = texture(uSprites, vec3(vUv - vec2(ts.x * 2.0, 0.0), vLayer)).a;
+  float aR = texture(uSprites, vec3(vUv + vec2(ts.x * 2.0, 0.0), vLayer)).a;
+  float aU = texture(uSprites, vec3(vUv - vec2(0.0, ts.y * 2.0), vLayer)).a;
+  float aD = texture(uSprites, vec3(vUv + vec2(0.0, ts.y * 2.0), vLayer)).a;
+  vec2 g2 = vec2(aL - aR, aD - aU);
+  float edge = clamp(length(g2) * 1.6, 0.0, 1.0);
+  vec3 toEye = normalize(vec3(uCam - vWorld, 0.0));
+  vec3 right = vec3(-toEye.y, toEye.x, 0.0);
+  vec3 Ns = normalize(toEye * (1.0 - edge * 0.85) + (right * g2.x + vec3(0.0, 0.0, g2.y)) * 1.4);
+  vec3 P = vec3(vWorld, vZ);
+  for (int i = 0; i < 6; i++) {
+    if (i >= uNumLights) break;
+    vec3 Ld = uLightPos[i].xyz - P;
+    float dist = length(Ld);
+    float radius = uLightPos[i].w;
+    if (dist > radius || dist < 0.35) continue;
+    Ld /= dist;
+    float atten = pow(1.0 - dist / radius, 2.0);
+    float wrap = max(dot(Ns, Ld) * 0.6 + 0.4, 0.0);
+    float rim = edge * max(dot(-toEye, Ld) * 0.5 + 0.5, 0.0);
+    lit += uLightCol[i].rgb * uLightCol[i].w * atten * (wrap * 0.8 + rim * 1.6);
   }
 
   // Bright texels are self-lit: this is what keeps the predator's eyes and the
@@ -606,6 +729,8 @@ uniform float uDread;
 uniform float uBlind;
 uniform float uAberration;
 uniform vec2  uRes;
+uniform vec2  uBlurVec;      // camera motion this frame, in uv units
+uniform float uStreak;       // anamorphic streak strength
 
 // ACES filmic, Narkowicz's fit — cheap and holds highlight colour together.
 vec3 aces(vec3 x) {
@@ -619,13 +744,34 @@ void main() {
 
   // Lateral chromatic aberration, stronger toward the edges and with dread.
   float ab = uAberration * (0.0016 + uDread * 0.004) * r2;
-  vec3 scene;
-  scene.r = texture(uScene, uv + c * ab).r;
-  scene.g = texture(uScene, uv).g;
-  scene.b = texture(uScene, uv - c * ab).b;
+  vec3 scene = vec3(0.0);
+  // Camera motion blur. Rotation dominates in a first-person game and it
+  // moves every pixel by the same amount, so one screen-space vector per
+  // frame is the whole velocity buffer. Jittered so 8 taps do not band.
+  float blurLen = length(uBlurVec * uRes) ;
+  int taps = blurLen > 1.5 ? 8 : 1;
+  float j = ign(gl_FragCoord.xy) - 0.5;
+  for (int i = 0; i < 8; i++) {
+    if (i >= taps) break;
+    float k = taps == 1 ? 0.0 : (float(i) + j) / float(taps - 1) - 0.5;
+    vec2 o = uBlurVec * k;
+    scene.r += texture(uScene, uv + o + c * ab).r;
+    scene.g += texture(uScene, uv + o).g;
+    scene.b += texture(uScene, uv + o - c * ab).b;
+  }
+  scene /= float(taps);
 
   vec3 bloom = texture(uBloom, uv).rgb;
-  vec3 col = scene + bloom * uBloomAmt;
+  // Anamorphic streak: a long, thin horizontal smear of the already-blurred
+  // bloom, cooled toward blue. It is what makes an exit sign or a server LED
+  // read as a light source seen through a lens rather than as a bright pixel.
+  vec3 streak = vec3(0.0);
+  for (int i = 1; i <= 6; i++) {
+    float o = float(i) * 0.018;
+    float w = exp(-float(i) * 0.45);
+    streak += (texture(uBloom, uv + vec2(o, 0.0)).rgb + texture(uBloom, uv - vec2(o, 0.0)).rgb) * w;
+  }
+  vec3 col = scene + bloom * uBloomAmt + streak * uStreak * vec3(0.55, 0.7, 1.15);
 
   col *= uExposure;
   col = aces(col);

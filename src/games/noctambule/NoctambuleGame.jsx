@@ -442,6 +442,7 @@ export default function NoctambuleGame({ onExit }) {
             <div className="nct-legend">
               <span style={{ color: '#e0a13a' }}>cash</span>
               <span style={{ color: '#5cffa8' }}>data / exit</span>
+              <span style={{ color: '#c8a6ff' }}>locker</span>
               <span style={{ color: '#ff4d4d' }}>contact sector</span>
               <span style={{ color: '#fff' }}>you</span>
             </div>
