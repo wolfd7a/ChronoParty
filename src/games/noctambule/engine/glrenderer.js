@@ -19,7 +19,7 @@ import { buildSurfaceArrays, buildSpriteArray, LAYER } from './textures.js';
 import { MAP_W, MAP_H } from './level.js';
 import {
   createGL, program, FULLSCREEN_VS, drawFullscreen,
-  createTexture2D, createTextureArray, createFBO, bindTex,
+  createTexture2D, createTextureArray, createFBO, bindTex, setAnisotropy,
 } from './gl/glutil.js';
 import {
   SCENE_FS, SPRITE_VS, SPRITE_FS, BRIGHT_FS, BLUR_FS, COMPOSITE_FS,
@@ -31,12 +31,12 @@ const MAX_LIGHTS = 6;
 /** quality (the shared detail knob) -> GPU feature set. */
 function tier(quality) {
   if (quality <= 240) {
-    return { scale: 0.75, vol: 0, reflect: 0, blurs: 2, dprMax: 1, bloom: 0.7, pom: 0, streak: 0, mblur: 0 };
+    return { scale: 0.75, vol: 0, reflect: 0, blurs: 2, dprMax: 1, bloom: 0.7, pom: 0, streak: 0, mblur: 0, aniso: 1 };
   }
   if (quality <= 320) {
-    return { scale: 1.0, vol: 14, reflect: 1, blurs: 3, dprMax: 1.5, bloom: 0.9, pom: 8, streak: 0.16, mblur: 1 };
+    return { scale: 1.0, vol: 14, reflect: 1, blurs: 3, dprMax: 1.5, bloom: 0.9, pom: 8, streak: 0.16, mblur: 1, aniso: 4 };
   }
-  return { scale: 1.0, vol: 26, reflect: 1, blurs: 4, dprMax: 2, bloom: 1.0, pom: 14, streak: 0.2, mblur: 1 };
+  return { scale: 1.0, vol: 26, reflect: 1, blurs: 4, dprMax: 2, bloom: 1.0, pom: 14, streak: 0.2, mblur: 1, aniso: 8 };
 }
 
 export class GLRenderer {
@@ -88,6 +88,7 @@ export class GLRenderer {
     this.texAlbedo = mk(s.albedo);
     this.texNormal = mk(s.normal);
     this.texEmissive = mk(s.emissive);
+    this.anisoLevel = 0;
     this.metal = s.metal;
     this.pom = s.pom;
 
@@ -245,6 +246,14 @@ export class GLRenderer {
     const t = this.override ? { ...tier(this.quality), ...this.override } : tier(this.quality);
     const { iw, ih } = this;
     this.uploadLevel(s.level);
+    // Floors are seen nearly edge-on down every corridor, so the surface
+    // detail needs anisotropic filtering — scaled with the quality tier,
+    // because it is the single most expensive thing on a weak GPU.
+    if (t.aniso !== this.anisoLevel) {
+      setAnisotropy(gl, this.texAlbedo, t.aniso);
+      setAnisotropy(gl, this.texNormal, t.aniso);
+      this.anisoLevel = t.aniso;
+    }
 
     const horizonPx = (s.horizonN || 0) * ih;
     const fogDensity = 0.055;
