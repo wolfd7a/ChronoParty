@@ -59,6 +59,7 @@ uniform sampler2DArray uNormal;   // rgb tangent normal, a roughness
 uniform sampler2DArray uEmissive;
 uniform float uMetal[14];
 uniform float uPom[14];       // parallax depth per layer, in uv units
+uniform int   uFlip[14];      // per-cell mirroring allowed: 0 none, 1 u, 2 half-turn, 3 any
 uniform int   uPomSteps;      // 0 disables parallax occlusion mapping
 uniform float uWet;           // puddle coverage on hard floors
 
@@ -348,17 +349,6 @@ void main() {
   // (a silhouette between two surfaces) are clamped rather than trusted.
   vec3 dPx = dFdx(h.p);
   vec3 dPy = dFdy(h.p);
-  vec2 gx, gy;
-  if (h.kind == 0) {
-    bool xFace = abs(h.n.x) > 0.5;
-    gx = vec2(xFace ? dPx.y : dPx.x, dPx.z);
-    gy = vec2(xFace ? dPy.y : dPy.x, dPy.z);
-  } else {
-    gx = dPx.xy;
-    gy = dPy.xy;
-  }
-  gx *= min(1.0, 1.0 / max(length(gx), 1e-6));
-  gy *= min(1.0, 1.0 / max(length(gy), 1e-6));
 
   vec3 V = normalize(vec3(-rd2, tV));   // surface -> eye
   vec3 col = vec3(0.0);
@@ -383,12 +373,23 @@ void main() {
     vec2 cellId = floor(h.p.xy - h.n.xy * 0.5);
     float cellH = hash12(cellId * 1.37 + float(h.kind) * 17.1 + h.n.xy * 5.3);
     vec2 uv = h.uv;
-    if (h.kind != 0) {
-      vec2 fl = vec2(cellH < 0.5 ? -1.0 : 1.0, fract(cellH * 7.31) < 0.5 ? -1.0 : 1.0);
+    int flipMode = h.kind == 0 ? 0 : uFlip[h.layer];
+    if (flipMode > 0) {
+      float fu = cellH < 0.5 ? -1.0 : 1.0;
+      float fv = fract(cellH * 7.31) < 0.5 ? -1.0 : 1.0;
+      vec2 fl = flipMode == 1 ? vec2(fu, 1.0) : flipMode == 2 ? vec2(fu) : vec2(fu, fv);
       uv = mix(uv, 1.0 - uv, step(fl, vec2(0.0)));
       T *= fl.x;
       B *= fl.y;
     }
+
+    // uv gradients: project the world-space screen derivatives onto the
+    // (possibly mirrored) tangent frame, so the anisotropic footprint points
+    // the way the texture actually runs in this cell.
+    vec2 gx = vec2(dot(dPx, T), dot(dPx, B));
+    vec2 gy = vec2(dot(dPy, T), dot(dPy, B));
+    gx *= min(1.0, 1.0 / max(length(gx), 1e-6));
+    gy *= min(1.0, 1.0 / max(length(gy), 1e-6));
 
     // Puddles first: standing water is flat, so it switches parallax off.
     // Not on carpet (it soaks) or grating (it drains).
@@ -698,6 +699,10 @@ void main() {
     float dist = length(Ld);
     float radius = uLightPos[i].w;
     if (dist > radius || dist < 0.35) continue;
+    // A light carried by this very sprite (Wren's goggles, the Warden's lens)
+    // sits in front of the billboard; letting it light its own owner just
+    // washes the lower body in its colour.
+    if (length(uLightPos[i].xy - vWorld) < 0.05) continue;
     Ld /= dist;
     float atten = pow(1.0 - dist / radius, 2.0);
     float wrap = max(dot(Ns, Ld) * 0.6 + 0.4, 0.0);

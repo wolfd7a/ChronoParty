@@ -91,6 +91,7 @@ export class GLRenderer {
     this.anisoLevel = 0;
     this.metal = s.metal;
     this.pom = s.pom;
+    this.flip = s.flip;
 
     const sp = buildSpriteArray();
     this.texSprites = createTextureArray(gl, {
@@ -279,6 +280,7 @@ export class GLRenderer {
     gl.uniform1f(P.u.uTime, s.time);
     gl.uniform1fv(P.u.uMetal, this.metal);
     gl.uniform1fv(P.u.uPom, this.pom);
+    gl.uniform1iv(P.u.uFlip, this.flip);
     gl.uniform1i(P.u.uPomSteps, t.pom);
     gl.uniform1f(P.u.uWet, t.wet ?? s.wet ?? 1);
 

@@ -1089,9 +1089,7 @@ export class Game {
         worldH: w.state === WREN.DOWNED ? 0.3 : 0.74,
         z: 0,
         glow: 0.9,
-        // Her kit is painted mid-tone olive so it reads in the dark; at torch
-        // range that would blow out, so she takes a little less light.
-        lightMul: 0.85,
+        lightMul: 1.1,
       });
     }
 

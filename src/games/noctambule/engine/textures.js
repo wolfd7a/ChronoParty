@@ -898,9 +898,14 @@ function texFloorConcrete(seed) {
         g.fill();
       }
     });
-    // saw-cut control joint around the tile
-    grooveH(g, 0, 0, S, k * 0.7, 'rgba(8,9,11,0.9)', 'rgba(110,114,120,0.2)');
-    grooveV(g, 0, 0, S, k * 0.7, 'rgba(8,9,11,0.9)', 'rgba(110,114,120,0.2)');
+    // saw-cut control joint around the tile, centred on the border so it
+    // survives the per-cell mirroring on every edge
+    const cut = k * 0.8;
+    g.fillStyle = 'rgba(8,9,11,0.9)';
+    g.fillRect(0, 0, S, cut / 2);
+    g.fillRect(0, S - cut / 2, S, cut / 2);
+    g.fillRect(0, 0, cut / 2, S);
+    g.fillRect(S - cut / 2, 0, cut / 2, S);
     for (let i = 0; i < 3; i++) crack(g, S, rnd, rnd() * S, rnd() * S, 14 + rnd() * 18, 'rgba(8,9,11,0.75)', 0.9);
     snap();
     // tyre marks and oil
@@ -1356,10 +1361,12 @@ function drawCompanion(g, w, h, pose) {
   g.clearRect(0, 0, w, h);
   g.imageSmoothingEnabled = true;
 
-  const OLIVE = '#3a4233';
-  const OLIVE_LT = '#556049';
+  // Mid-dark: the torch is not scaled by lightMul, so anything lighter
+  // blows out to pastel at arm's length.
+  const OLIVE = '#1c2118';
+  const OLIVE_LT = '#333b2b';
   const DARK = '#171b1f';
-  const PANT = '#363c44';
+  const PANT = '#1d2126';
   const drop = crouch * h * 0.14;
 
   // Lit from above-left: every volume gets a gradient across its width.
@@ -1386,7 +1393,7 @@ function drawCompanion(g, w, h, pose) {
   limb(cx - w * 0.29, h * 0.1 + drop, cx - w * 0.3, h * 0.2 + drop, w * 0.015, 'rgba(220,226,232,0.5)');
 
   // ---- pack ----
-  g.fillStyle = vol(cx - w * 0.36, cx + w * 0.36, '#2c3128', '#3b4234', '#1c201a');
+  g.fillStyle = vol(cx - w * 0.36, cx + w * 0.36, '#1f231c', '#2b3126', '#161914');
   g.beginPath();
   g.roundRect(cx - w * 0.3, h * 0.27 + drop, w * 0.6, h * 0.28, w * 0.08);
   g.fill();
@@ -1405,7 +1412,7 @@ function drawCompanion(g, w, h, pose) {
     limb(hx, hip, kx, knee, legW, PANT);
     limb(kx, knee, fx, foot - h * 0.04, legW * 0.92, PANT);
     // knee pad
-    g.fillStyle = '#3c4249';
+    g.fillStyle = '#2c3137';
     g.beginPath();
     g.ellipse(kx, knee, legW * 0.52, legW * 0.46, 0, 0, Math.PI * 2);
     g.fill();
@@ -1425,7 +1432,7 @@ function drawCompanion(g, w, h, pose) {
   // ---- torso: padded vest over a dark layer ----
   const sh = h * 0.29 + drop; // shoulder line
   const waist = h * 0.6 + drop;
-  g.fillStyle = vol(cx - w * 0.26, cx + w * 0.26, OLIVE_LT, OLIVE, '#22281e');
+  g.fillStyle = vol(cx - w * 0.26, cx + w * 0.26, OLIVE_LT, OLIVE, '#1a1f16');
   g.beginPath();
   g.moveTo(cx - w * 0.25, sh + h * 0.02);
   g.quadraticCurveTo(cx, sh - h * 0.02, cx + w * 0.25, sh + h * 0.02);
@@ -1465,11 +1472,11 @@ function drawCompanion(g, w, h, pose) {
   g.strokeStyle = 'rgba(0,0,0,0.45)';
   g.lineWidth = w * 0.085;
   coil([]);
-  g.strokeStyle = '#7c7d66';
+  g.strokeStyle = '#4b4c3f';
   g.lineWidth = w * 0.07;
   coil([]);
   // the twist of the strands
-  g.strokeStyle = '#b4b49a';
+  g.strokeStyle = '#6f705c';
   g.lineWidth = w * 0.05;
   coil([w * 0.025, w * 0.035]);
 
@@ -1482,8 +1489,8 @@ function drawCompanion(g, w, h, pose) {
     const ey = sh + h * 0.15;
     const hx = crouch ? cx + side * w * 0.2 : sx + side * w * 0.01 + swing;
     const hy = crouch ? waist + h * 0.02 : waist + h * 0.03;
-    limb(sx, sh + h * 0.03, ex, ey, armW, side < 0 ? '#3d4636' : '#2b3226');
-    limb(ex, ey, hx, hy, armW * 0.9, side < 0 ? '#3d4636' : '#2b3226');
+    limb(sx, sh + h * 0.03, ex, ey, armW, side < 0 ? '#272f22' : '#1c2118');
+    limb(ex, ey, hx, hy, armW * 0.9, side < 0 ? '#272f22' : '#1c2118');
     // glove
     g.fillStyle = '#111316';
     g.beginPath();
@@ -1505,7 +1512,7 @@ function drawCompanion(g, w, h, pose) {
   // ---- head: hood, gaiter, goggles ----
   const hy = h * 0.17 + drop;
   const hr = w * 0.15;
-  g.fillStyle = vol(cx - hr, cx + hr, OLIVE_LT, OLIVE, '#1f251b');
+  g.fillStyle = vol(cx - hr, cx + hr, OLIVE_LT, OLIVE, '#181c15');
   g.beginPath();
   g.ellipse(cx, hy, hr * 1.08, hr * 1.18, 0, 0, Math.PI * 2);
   g.fill();
@@ -1569,7 +1576,7 @@ function drawCompanionDown(g, w, h) {
   g.fillStyle = sh;
   g.fillRect(0, h * 0.7, w, h * 0.3);
   // legs, one drawn up
-  g.strokeStyle = '#363c44';
+  g.strokeStyle = '#1d2126';
   g.lineCap = 'round';
   g.lineWidth = h * 0.16;
   g.beginPath();
@@ -1584,27 +1591,27 @@ function drawCompanionDown(g, w, h) {
   g.fillStyle = '#121417';
   g.fillRect(w * 0.08, y + h * 0.02, w * 0.07, h * 0.14);
   // pack
-  g.fillStyle = '#2c3128';
+  g.fillStyle = '#1f231c';
   g.beginPath();
   g.roundRect(w * 0.42, y - h * 0.36, w * 0.28, h * 0.22, h * 0.06);
   g.fill();
   // torso
   const tg = g.createLinearGradient(0, y - h * 0.22, 0, y + h * 0.14);
-  tg.addColorStop(0, '#556049');
-  tg.addColorStop(1, '#22281e');
+  tg.addColorStop(0, '#333b2b');
+  tg.addColorStop(1, '#1c2118');
   g.fillStyle = tg;
   g.beginPath();
   g.roundRect(w * 0.38, y - h * 0.18, w * 0.38, h * 0.32, h * 0.1);
   g.fill();
   // rope coil
-  g.strokeStyle = '#8a8b74';
+  g.strokeStyle = '#5f604f';
   g.lineWidth = h * 0.04;
   g.beginPath();
   g.moveTo(w * 0.42, y - h * 0.12);
   g.quadraticCurveTo(w * 0.56, y + h * 0.12, w * 0.72, y - h * 0.1);
   g.stroke();
   // outflung arm
-  g.strokeStyle = '#2a3026';
+  g.strokeStyle = '#272f22';
   g.lineWidth = h * 0.11;
   g.beginPath();
   g.moveTo(w * 0.72, y - h * 0.06);
@@ -1613,7 +1620,7 @@ function drawCompanionDown(g, w, h) {
   // head
   const hx = w * 0.82;
   const hy = y - h * 0.1;
-  g.fillStyle = '#3a4233';
+  g.fillStyle = '#1c2118';
   g.beginPath();
   g.ellipse(hx, hy, h * 0.15, h * 0.16, 0.3, 0, Math.PI * 2);
   g.fill();
@@ -2040,6 +2047,14 @@ export const CEIL = { PANEL: 0, CONCRETE: 1 };
  * (mortar rougher than brick face), `metal` drives the Fresnel colour, and
  * `emit` extracts self-lit texels — the server LEDs are the main customer.
  */
+/**
+ * How a floor or ceiling tile may be mirrored per cell to hide the repeat.
+ * It has to be a symmetry of the tile, or neighbours stop joining up: a 2×2
+ * checker survives a half-turn but not a single-axis mirror, and conduits
+ * that run along u cannot be mirrored across v. Walls are never flipped.
+ */
+const FLIP = { NONE: 0, U: 1, TURN: 2, ANY: 3 };
+
 const SURFACE = {
   concrete: { bump: 1.5, rough: 0.93, roughVar: 0.1, metal: 0.0, emit: 0, pom: 0.018 },
   marble: { bump: 0.45, rough: 0.2, roughVar: 0.14, metal: 0.03, emit: 0, pom: 0.0 },
@@ -2049,12 +2064,12 @@ const SURFACE = {
   brick: { bump: 2.4, rough: 0.96, roughVar: 0.08, metal: 0.0, emit: 0, pom: 0.04 },
   glass: { bump: 0.25, rough: 0.06, roughVar: 0.04, metal: 0.2, emit: 0.25, pom: 0.0 },
   door: { bump: 1.3, rough: 0.42, roughVar: 0.18, metal: 0.7, emit: 0, pom: 0.016 },
-  floorConcrete: { bump: 1.3, rough: 0.9, roughVar: 0.12, metal: 0.0, emit: 0, pom: 0.012 },
-  floorMarble: { bump: 0.4, rough: 0.15, roughVar: 0.12, metal: 0.04, emit: 0, pom: 0.0 },
-  floorGrate: { bump: 2.0, rough: 0.45, roughVar: 0.2, metal: 0.8, emit: 0, pom: 0.035 },
-  floorCarpet: { bump: 1.6, rough: 0.99, roughVar: 0.04, metal: 0.0, emit: 0, pom: 0.008 },
-  ceilPanel: { bump: 1.0, rough: 0.9, roughVar: 0.08, metal: 0.0, emit: 0, pom: 0.02 },
-  ceilConcrete: { bump: 1.4, rough: 0.93, roughVar: 0.08, metal: 0.0, emit: 0, pom: 0.012 },
+  floorConcrete: { bump: 1.3, rough: 0.9, roughVar: 0.12, metal: 0.0, emit: 0, pom: 0.012, flip: FLIP.ANY },
+  floorMarble: { bump: 0.4, rough: 0.15, roughVar: 0.12, metal: 0.04, emit: 0, pom: 0.0, flip: FLIP.TURN },
+  floorGrate: { bump: 2.0, rough: 0.45, roughVar: 0.2, metal: 0.8, emit: 0, pom: 0.035, flip: FLIP.ANY },
+  floorCarpet: { bump: 1.6, rough: 0.99, roughVar: 0.04, metal: 0.0, emit: 0, pom: 0.008, flip: FLIP.TURN },
+  ceilPanel: { bump: 1.0, rough: 0.9, roughVar: 0.08, metal: 0.0, emit: 0, pom: 0.02, flip: FLIP.ANY },
+  ceilConcrete: { bump: 1.4, rough: 0.93, roughVar: 0.08, metal: 0.0, emit: 0, pom: 0.012, flip: FLIP.U },
 };
 
 /** Layer order in the surface array texture: walls 1-8, floors, ceilings. */
@@ -2263,6 +2278,7 @@ export function buildSurfaceArrays() {
   const metal = [];
   const rough = [];
   const pom = [];
+  const flip = [];
   for (const key of SURFACE_ORDER) {
     const src = source[key];
     const props = SURFACE[key];
@@ -2272,6 +2288,7 @@ export function buildSurfaceArrays() {
     metal.push(props.metal);
     rough.push(props.rough);
     pom.push(props.pom || 0);
+    flip.push(props.flip || FLIP.NONE);
   }
   glCached = {
     size: HI_TEX_SIZE,
@@ -2282,6 +2299,7 @@ export function buildSurfaceArrays() {
     metal: new Float32Array(metal),
     rough: new Float32Array(rough),
     pom: new Float32Array(pom),
+    flip: new Int32Array(flip),
   };
   return glCached;
 }
