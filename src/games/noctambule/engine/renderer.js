@@ -1,5 +1,5 @@
 /**
- * P.O.N. — software raycasting renderer.
+ * Noctambule — software raycasting renderer.
  *
  * Renders at a low internal resolution into an ImageData buffer and upscales
  * with smoothing off. That is a deliberate look (grain + chunky pixels read as

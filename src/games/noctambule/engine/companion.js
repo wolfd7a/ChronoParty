@@ -1,5 +1,5 @@
 /**
- * P.O.N. — Wren, the other half of the crew.
+ * Noctambule — Wren, the other half of the crew.
  *
  * The real game is 1-4 player co-op. Rather than pretend a solo run is the
  * whole thing, Wren stands in for the partner: she is physically present in the
@@ -448,6 +448,8 @@ export class Companion {
         return { id: 'wren-loot', priority: BARK.CHATTER, cooldown: 6, text: pick(['Got one.', 'In the bag.', 'That is mine.']) };
       case 'extract':
         return { id: 'wren-extract', priority: BARK.WARN, cooldown: 0, text: 'Go. I am right behind you.' };
+      case 'hide':
+        return { id: 'wren-hide', priority: BARK.WARN, cooldown: 8, text: pick(['Good. Do not breathe.', 'Stay in there until I say.', 'It cannot see you. Do not move.']) };
       case 'start':
         return { id: 'wren-start', priority: BARK.INFO, cooldown: 0, text: 'Six pieces, two of them data. I will call what I see.' };
       default:

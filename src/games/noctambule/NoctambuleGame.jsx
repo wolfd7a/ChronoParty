@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Game } from './engine/game.js';
 import { DIFFICULTY } from './engine/ai.js';
+import { gradeRun, recordBest } from './engine/score.js';
 import TabletMap from './TabletMap.jsx';
-import './pon.css';
+import './noctambule.css';
 
 const QUALITIES = [
   { label: 'Low', value: 220 },
@@ -29,7 +30,7 @@ const CONTROLS = [
   ['Shift', 'Sprint (loud, tiring)'],
   ['Ctrl / C', 'Crouch (quiet, slow)'],
   ['F', 'Torch — it sees the light'],
-  ['E', 'Take / hold to hack or revive'],
+  ['E', 'Take · hide in a locker · hold to hack or revive'],
   ['G', 'Throw a bolt as a decoy'],
   ['1 2 3', 'Wren: follow / hold / distract'],
   ['Tab', 'Tactical tablet'],
@@ -53,13 +54,13 @@ function fmtTime(t) {
 
 function Meter({ kind, value }) {
   return (
-    <div className={`pon-meter ${kind}`}>
+    <div className={`nct-meter ${kind}`}>
       <i style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
     </div>
   );
 }
 
-export default function PonGame({ onExit }) {
+export default function NoctambuleGame({ onExit }) {
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const gameRef = useRef(null);
@@ -94,7 +95,9 @@ export default function PonGame({ onExit }) {
       // mirror that back so the settings never lie about what is running.
       onQuality: setQuality,
       onEnd: (r) => {
-        setResult(r);
+        const g = gradeRun(r);
+        const best = g.grade === '—' ? null : recordBest(r.difficulty, g.score);
+        setResult({ ...r, grade: g, best });
         setPhase('over');
         if (document.pointerLockElement) document.exitPointerLock();
       },
@@ -200,22 +203,23 @@ export default function PonGame({ onExit }) {
 
   if (phase === 'brief') {
     return (
-      <div className="pon">
-        <div className="pon-screen">
-          <h1 className="pon-title">P.O.N.</h1>
-          <div className="pon-tagline">Stealth · Heist · Horror</div>
-          <p className="pon-body">
-            Meridian Trust, 03:40. You are not the hero of this story — you are
-            the reason one exists. Take <strong>six pieces</strong> out of the
-            building, at least <strong>two of them data</strong>, and reach the
-            fire stairwell. Cameras cost you information. Drones cost you your
+      <div className="nct">
+        <div className="nct-screen">
+          <h1 className="nct-title">NOCTAMBULE</h1>
+          <div className="nct-tagline">Stealth · Heist · Horror</div>
+          <p className="nct-body">
+            Meridian Trust, 03:40. The bank&apos;s insurers keep something on
+            retainer for nights like this — the night crews call it{' '}
+            <strong>the Warden</strong>. Take <strong>six pieces</strong> out of
+            the building, at least <strong>two of them data</strong>, and reach
+            the fire stairwell. Cameras cost you information. Drones cost you your
             position. <strong>It</strong> costs you the run.
           </p>
-          <p className="pon-body" style={{ color: '#e0a13a' }}>
+          <p className="nct-body" style={{ color: '#e0a13a' }}>
             It moves faster than you sprint. You will not outrun it. Break line
             of sight, kill your torch, crouch, and let it lose the thread.
           </p>
-          <p className="pon-body">
+          <p className="nct-body">
             <strong>Wren</strong> is on the job with you. She calls what she
             sees, pockets anything she walks over, and freezes when it gets
             close. Send her to make noise somewhere else and it will go and
@@ -224,12 +228,12 @@ export default function PonGame({ onExit }) {
             back for her.
           </p>
 
-          <div className="pon-diffs">
+          <div className="nct-diffs">
             {Object.entries(DIFFICULTY).map(([key, d]) => (
               <button
                 key={key}
                 type="button"
-                className="pon-diff"
+                className="nct-diff"
                 aria-pressed={difficulty === key}
                 onClick={() => setDifficulty(key)}
               >
@@ -239,7 +243,7 @@ export default function PonGame({ onExit }) {
             ))}
           </div>
 
-          <div className="pon-keys">
+          <div className="nct-keys">
             {CONTROLS.map(([k, v]) => (
               <div key={k}>
                 <b>{k}</b> {v}
@@ -247,12 +251,12 @@ export default function PonGame({ onExit }) {
             ))}
           </div>
 
-          <div className="pon-diffs">
+          <div className="nct-diffs">
             {GRAPHICS.map((g) => (
               <button
                 key={g.key}
                 type="button"
-                className="pon-diff"
+                className="nct-diff"
                 aria-pressed={graphics === g.key}
                 onClick={() => setGraphics(g.key)}
               >
@@ -262,7 +266,7 @@ export default function PonGame({ onExit }) {
             ))}
           </div>
 
-          <div className="pon-quality">
+          <div className="nct-quality">
             Detail
             {QUALITIES.map((q) => (
               <button
@@ -276,12 +280,12 @@ export default function PonGame({ onExit }) {
             ))}
           </div>
 
-          <div className="pon-actions">
-            <button type="button" className="pon-btn" onClick={beginRun}>
+          <div className="nct-actions">
+            <button type="button" className="nct-btn" onClick={beginRun}>
               Go in
             </button>
             {onExit && (
-              <button type="button" className="pon-btn ghost" onClick={onExit}>
+              <button type="button" className="nct-btn ghost" onClick={onExit}>
                 Back
               </button>
             )}
@@ -296,102 +300,110 @@ export default function PonGame({ onExit }) {
   const dangerOpacity = Math.min(0.9, Math.max(0, hud?.dread || 0) ** 1.6);
 
   return (
-    <div className="pon" ref={wrapRef}>
+    <div className="nct" ref={wrapRef}>
       {/* Keyed on the mode: a canvas can only ever vend one context type, so
           switching pipelines has to mint a fresh element. */}
-      <canvas key={graphics} ref={canvasRef} className="pon-canvas" onClick={grabPointer} />
+      <canvas key={graphics} ref={canvasRef} className="nct-canvas" onClick={grabPointer} />
 
-      <div className="pon-hud">
-        <div className="pon-danger" style={{ opacity: dangerOpacity }} />
-        {!paused && <div className="pon-reticle" />}
-        {hunting && <div className="pon-hunting">It is coming</div>}
+      <div className="nct-hud">
+        {hud?.inLocker && (
+          <div className={`nct-locker ${hud.lockerWitnessed ? 'seen' : ''}`} aria-hidden="true" />
+        )}
+        <div className="nct-danger" style={{ opacity: dangerOpacity }} />
+        {!paused && <div className="nct-reticle" />}
+        {hunting && <div className="nct-hunting">It is coming</div>}
 
         {hud && (
           <>
-            <div className="pon-panel pon-topleft">
-              <span className="pon-label">The take</span>
-              <div className="pon-big">
-                <span className={hud.items >= hud.needItems ? 'pon-obj-done' : 'pon-obj-todo'}>
+            <div className="nct-panel nct-topleft">
+              <span className="nct-label">The take</span>
+              <div className="nct-big">
+                <span className={hud.items >= hud.needItems ? 'nct-obj-done' : 'nct-obj-todo'}>
                   {hud.items}
                 </span>
-                <span className="pon-sub"> / {hud.needItems} pieces</span>
+                <span className="nct-sub"> / {hud.needItems} pieces</span>
               </div>
-              <div className="pon-sub">
+              <div className="nct-sub">
                 data{' '}
-                <span className={hud.data >= hud.needData ? 'pon-obj-done' : 'pon-obj-todo'}>
+                <span className={hud.data >= hud.needData ? 'nct-obj-done' : 'nct-obj-todo'}>
                   {hud.data}/{hud.needData}
                 </span>
                 {'  ·  '}${(hud.value / 1000).toFixed(0)}k
               </div>
-              <div className="pon-chips">
-                <span className="pon-chip">{hud.zone || '—'}</span>
-                {hud.hidden && <span className="pon-chip good">Hidden</span>}
-                {hud.strikes <= 1 && <span className="pon-chip warn">Last strike</span>}
+              {hud.prize && (
+                <div className={`nct-prize ${hud.prizeTaken ? 'done' : ''}`}>
+                  contract · {hud.prize}
+                </div>
+              )}
+              <div className="nct-chips">
+                <span className="nct-chip">{hud.zone || '—'}</span>
+                {hud.hidden && <span className="nct-chip good">Hidden</span>}
+                {hud.strikes <= 1 && <span className="nct-chip warn">Last strike</span>}
               </div>
             </div>
 
-            <div className="pon-panel pon-topright">
-              <span className="pon-label">Clock</span>
-              <div className="pon-big">{fmtTime(hud.time)}</div>
-              <span className="pon-label" style={{ marginTop: 6 }}>Heat</span>
+            <div className="nct-panel nct-topright">
+              <span className="nct-label">Clock</span>
+              <div className="nct-big">{fmtTime(hud.time)}</div>
+              <span className="nct-label" style={{ marginTop: 6 }}>Heat</span>
               <Meter kind="heat" value={hud.heat * 100} />
               {hud.cameraDetect > 0.02 && (
                 <>
-                  <span className="pon-label">Camera lock</span>
+                  <span className="nct-label">Camera lock</span>
                   <Meter kind="detect" value={hud.cameraDetect * 100} />
                 </>
               )}
-              <div className="pon-sub">bolts ×{hud.noisemakers}</div>
+              <div className="nct-sub">bolts ×{hud.noisemakers}</div>
             </div>
 
-            <div className="pon-panel pon-bottomleft">
-              <span className="pon-label">Stamina</span>
+            <div className="nct-panel nct-bottomleft">
+              <span className="nct-label">Stamina</span>
               <Meter kind="stam" value={hud.stamina} />
-              <span className="pon-label">Torch</span>
+              <span className="nct-label">Torch</span>
               <Meter kind="batt" value={hud.battery} />
-              <div className="pon-chips">
-                <span className={`pon-chip ${hud.flashlight ? 'warn' : ''}`}>Torch</span>
-                <span className={`pon-chip ${hud.crouching ? 'on' : ''}`}>Crouch</span>
-                <span className={`pon-chip ${hud.sprinting ? 'warn' : ''}`}>Sprint</span>
+              <div className="nct-chips">
+                <span className={`nct-chip ${hud.flashlight ? 'warn' : ''}`}>Torch</span>
+                <span className={`nct-chip ${hud.crouching ? 'on' : ''}`}>Crouch</span>
+                <span className={`nct-chip ${hud.sprinting ? 'warn' : ''}`}>Sprint</span>
               </div>
             </div>
 
-            <div className="pon-panel pon-bottomright">
-              <span className="pon-label">Wren</span>
-              <div className={`pon-wren ${hud.companion.state}`}>
+            <div className="nct-panel nct-bottomright">
+              <span className="nct-label">Wren</span>
+              <div className={`nct-wren ${hud.companion.state}`}>
                 {WREN_LABEL[hud.companion.state] || hud.companion.state}
               </div>
               {hud.companion.state === 'downed' && (
-                <div className="pon-meter revive">
+                <div className="nct-meter revive">
                   <i style={{ width: `${hud.companion.reviveProgress * 100}%` }} />
                 </div>
               )}
               {hud.companion.active && (
-                <div className="pon-orders">
+                <div className="nct-orders">
                   <span className={hud.companion.order === 'follow' ? 'on' : ''}>1 follow</span>
                   <span className={hud.companion.order === 'hold' ? 'on' : ''}>2 hold</span>
                   <span>3 distract</span>
                 </div>
               )}
               {hud.companion.bagged > 0 && (
-                <div className="pon-sub">she has bagged {hud.companion.bagged}</div>
+                <div className="nct-sub">she has bagged {hud.companion.bagged}</div>
               )}
             </div>
 
             {hud.subtitle && (
-              <div className="pon-subtitle">
+              <div className="nct-subtitle">
                 <b>WREN</b> {hud.subtitle}
               </div>
             )}
 
-            {hud.prompt && <div className="pon-prompt">{hud.prompt}</div>}
+            {hud.prompt && <div className="nct-prompt">{hud.prompt}</div>}
             {hud.progress > 0 && (
-              <div className="pon-progress">
+              <div className="nct-progress">
                 <i style={{ width: `${hud.progress * 100}%` }} />
               </div>
             )}
 
-            <div className="pon-messages">
+            <div className="nct-messages">
               {hud.messages.map((m, i) => (
                 <div key={`${i}-${m}`}>{m}</div>
               ))}
@@ -400,7 +412,7 @@ export default function PonGame({ onExit }) {
         )}
 
         {coarse && !paused && phase === 'play' && (
-          <div className="pon-touch">
+          <div className="nct-touch">
             <button type="button" {...holdBtn('crouch')}>Crouch</button>
             <button type="button" {...holdBtn('sprint')}>Run</button>
             <button type="button" {...holdBtn('interact')}>Use</button>
@@ -420,14 +432,14 @@ export default function PonGame({ onExit }) {
       </div>
 
       {hud?.tablet && !paused && (
-        <div className="pon-tablet">
-          <div className="pon-tablet-frame">
-            <div className="pon-tablet-head">
+        <div className="nct-tablet">
+          <div className="nct-tablet-frame">
+            <div className="nct-tablet-head">
               <span>Meridian Trust — floorplan</span>
               <span>{fmtTime(hud.time)}</span>
             </div>
             <TabletMap level={level} hud={hud} />
-            <div className="pon-legend">
+            <div className="nct-legend">
               <span style={{ color: '#e0a13a' }}>cash</span>
               <span style={{ color: '#5cffa8' }}>data / exit</span>
               <span style={{ color: '#ff4d4d' }}>contact sector</span>
@@ -438,9 +450,9 @@ export default function PonGame({ onExit }) {
       )}
 
       {paused && phase === 'play' && (
-        <div className="pon-screen">
-          <h1 className="pon-title" style={{ fontSize: 'clamp(30px, 7vw, 56px)' }}>Paused</h1>
-          <div className="pon-quality">
+        <div className="nct-screen">
+          <h1 className="nct-title" style={{ fontSize: 'clamp(30px, 7vw, 56px)' }}>Paused</h1>
+          <div className="nct-quality">
             Detail
             {QUALITIES.map((q) => (
               <button
@@ -453,26 +465,26 @@ export default function PonGame({ onExit }) {
               </button>
             ))}
           </div>
-          <div className="pon-quality">
+          <div className="nct-quality">
             Sound
             <button type="button" aria-pressed={sound} onClick={() => setSound(true)}>On</button>
             <button type="button" aria-pressed={!sound} onClick={() => setSound(false)}>Off</button>
           </div>
-          <div className="pon-quality">
+          <div className="nct-quality">
             Wren&apos;s voice
             <button type="button" aria-pressed={voice} onClick={() => setVoice(true)}>On</button>
             <button type="button" aria-pressed={!voice} onClick={() => setVoice(false)}>Subtitles only</button>
           </div>
-          <div className="pon-quality" style={{ opacity: 0.75 }}>
+          <div className="nct-quality" style={{ opacity: 0.75 }}>
             Renderer
-            <span style={{ color: 'var(--pon-text)' }}>
+            <span style={{ color: 'var(--nct-text)' }}>
               {activeGraphics === 'ultra' ? 'WebGL2 · Ultra' : 'Software · Retro'}
             </span>
           </div>
-          <div className="pon-actions">
+          <div className="nct-actions">
             <button
               type="button"
-              className="pon-btn"
+              className="nct-btn"
               onClick={() => {
                 setPaused(false);
                 if (!coarse) setTimeout(() => gameRef.current?.requestPointerLock(), 0);
@@ -480,7 +492,7 @@ export default function PonGame({ onExit }) {
             >
               Resume
             </button>
-            <button type="button" className="pon-btn ghost" onClick={retry}>
+            <button type="button" className="nct-btn ghost" onClick={retry}>
               Abandon run
             </button>
           </div>
@@ -488,42 +500,64 @@ export default function PonGame({ onExit }) {
       )}
 
       {phase === 'over' && result && (
-        <div className="pon-screen">
-          <div className={`pon-verdict ${result.result === 'extracted' ? 'win' : 'lose'}`}>
+        <div className="nct-screen">
+          <div className={`nct-verdict ${result.result === 'extracted' ? 'win' : 'lose'}`}>
             {result.result === 'extracted' ? 'Clean' : 'Busted'}
           </div>
-          <p className="pon-body">
+          <p className="nct-body">
             {result.result === 'extracted'
               ? 'You made the stairwell. Nobody is looking for a face nobody saw.'
               : 'It did not hit you very hard. It did not have to — the sirens were already close.'}
           </p>
-          <div className="pon-result-stats">
+          {result.grade && result.grade.grade !== '—' && (
+            <div className="nct-grade">
+              <div className={`nct-grade-letter g-${result.grade.grade}`}>{result.grade.grade}</div>
+              <div className="nct-grade-parts">
+                {result.grade.parts.map((p) => (
+                  <div key={p.label}>
+                    <span>{p.label}</span>
+                    <b className={p.pts < 0 ? 'neg' : ''}>{p.pts > 0 ? '+' : ''}{p.pts}</b>
+                  </div>
+                ))}
+                <div className="total">
+                  <span>Score</span>
+                  <b>{result.grade.score}</b>
+                </div>
+                {result.best && (
+                  <div className="best">
+                    {result.best.isNew ? 'New best on this contract' : `Best: ${result.best.best}`}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+          <div className="nct-result-stats">
             <div>
               <b>{fmtTime(result.time)}</b>
-              <span className="pon-label">inside</span>
+              <span className="nct-label">inside</span>
             </div>
             <div>
               <b>{result.bag.items}</b>
-              <span className="pon-label">pieces</span>
+              <span className="nct-label">pieces</span>
             </div>
             <div>
               <b>${(result.bag.value / 1000).toFixed(0)}k</b>
-              <span className="pon-label">value</span>
+              <span className="nct-label">value</span>
             </div>
             <div>
               <b>{DIFFICULTY[result.difficulty]?.label}</b>
-              <span className="pon-label">contract</span>
+              <span className="nct-label">contract</span>
             </div>
           </div>
-          <div className="pon-actions">
-            <button type="button" className="pon-btn" onClick={beginRun}>
+          <div className="nct-actions">
+            <button type="button" className="nct-btn" onClick={beginRun}>
               Run it again
             </button>
-            <button type="button" className="pon-btn ghost" onClick={retry}>
+            <button type="button" className="nct-btn ghost" onClick={retry}>
               Briefing
             </button>
             {onExit && (
-              <button type="button" className="pon-btn ghost" onClick={onExit}>
+              <button type="button" className="nct-btn ghost" onClick={onExit}>
                 Leave
               </button>
             )}

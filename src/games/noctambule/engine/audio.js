@@ -1,5 +1,5 @@
 /**
- * P.O.N. — fully synthesised audio.
+ * Noctambule — fully synthesised audio.
  *
  * There are no sound files. Everything below is built from oscillators and a
  * single white-noise buffer, which keeps the bundle small and lets the mix

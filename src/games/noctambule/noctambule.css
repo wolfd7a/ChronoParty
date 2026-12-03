@@ -1,0 +1,605 @@
+/* Noctambule — self-contained styling. Scoped under .nct so it cannot leak into
+   the rest of ChronoParty. */
+
+.nct {
+  --nct-bg: #05070a;
+  --nct-panel: rgba(10, 14, 20, 0.82);
+  --nct-line: rgba(120, 148, 180, 0.22);
+  --nct-text: #cfd8e4;
+  --nct-dim: #7b8998;
+  --nct-amber: #e0a13a;
+  --nct-red: #ff4d4d;
+  --nct-green: #5cffa8;
+  --nct-blue: #7dc4ff;
+  --nct-mono: ui-monospace, 'SFMono-Regular', 'Menlo', 'Consolas', monospace;
+
+  position: fixed;
+  inset: 0;
+  background: var(--nct-bg);
+  color: var(--nct-text);
+  font-family: var(--nct-mono);
+  overflow: hidden;
+  z-index: 40;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.nct * { box-sizing: border-box; }
+
+.nct-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.nct-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* ---------- reticle ---------- */
+
+.nct-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin: -1.5px 0 0 -1.5px;
+  border-radius: 50%;
+  background: rgba(220, 235, 250, 0.5);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+}
+
+/* ---------- corner panels ---------- */
+
+.nct-panel {
+  position: absolute;
+  background: var(--nct-panel);
+  border: 1px solid var(--nct-line);
+  border-radius: 4px;
+  padding: 8px 10px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+  backdrop-filter: blur(2px);
+}
+
+.nct-topleft { top: 12px; left: 12px; min-width: 168px; }
+.nct-topright { top: 12px; right: 12px; text-align: right; min-width: 150px; }
+.nct-bottomleft { bottom: 12px; left: 12px; min-width: 190px; }
+.nct-bottomright { bottom: 12px; right: 12px; min-width: 170px; }
+
+/* ---------- companion ---------- */
+
+.nct-wren {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--nct-green);
+}
+
+.nct-wren.hide, .nct-wren.distract { color: var(--nct-amber); }
+.nct-wren.downed { color: var(--nct-red); }
+.nct-wren.gone { color: var(--nct-dim); text-decoration: line-through; }
+
+.nct-meter.revive > i { background: var(--nct-green); }
+
+.nct-orders {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--nct-dim);
+}
+
+.nct-orders .on { color: var(--nct-green); }
+
+.nct-subtitle {
+  position: absolute;
+  left: 50%;
+  bottom: 88px;
+  transform: translateX(-50%);
+  width: min(620px, 88vw);
+  text-align: center;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #dff6e8;
+  text-shadow: 0 2px 10px #000;
+  animation: nct-fade 200ms ease-out;
+}
+
+.nct-subtitle b {
+  color: var(--nct-green);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  margin-right: 8px;
+  vertical-align: 1px;
+}
+
+.nct-label {
+  color: var(--nct-dim);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  display: block;
+  margin-bottom: 2px;
+}
+
+.nct-big {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+}
+
+.nct-sub { color: var(--nct-dim); font-size: 10px; }
+
+.nct-obj-done { color: var(--nct-green); }
+.nct-obj-todo { color: var(--nct-amber); }
+
+/* ---------- meters ---------- */
+
+.nct-meter {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 2px;
+  overflow: hidden;
+  margin: 4px 0 7px;
+}
+
+.nct-meter > i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  transition: width 90ms linear;
+}
+
+.nct-meter.stam > i { background: linear-gradient(90deg, #4f8ff7, #7dc4ff); }
+.nct-meter.batt > i { background: linear-gradient(90deg, #b98325, var(--nct-amber)); }
+.nct-meter.heat > i { background: linear-gradient(90deg, #a33, var(--nct-red)); }
+.nct-meter.detect > i { background: var(--nct-red); }
+
+/* ---------- state chips ---------- */
+
+.nct-chips {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.nct-chip {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--nct-line);
+  color: var(--nct-dim);
+}
+
+.nct-chip.on { color: #0b0f14; background: var(--nct-blue); border-color: transparent; }
+.nct-chip.warn { color: #0b0f14; background: var(--nct-amber); border-color: transparent; }
+.nct-chip.good { color: #06120c; background: var(--nct-green); border-color: transparent; }
+
+/* ---------- messages + prompt ---------- */
+
+.nct-messages {
+  position: absolute;
+  left: 50%;
+  bottom: 128px;
+  transform: translateX(-50%);
+  width: min(560px, 84vw);
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.7;
+  text-shadow: 0 2px 8px #000;
+}
+
+.nct-messages div { animation: nct-fade 260ms ease-out; }
+
+@keyframes nct-fade { from { opacity: 0; transform: translateY(6px); } }
+
+.nct-prompt {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  background: rgba(6, 10, 14, 0.78);
+  border: 1px solid var(--nct-line);
+  border-radius: 4px;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+
+.nct-progress {
+  position: absolute;
+  left: 50%;
+  top: calc(56% + 34px);
+  transform: translateX(-50%);
+  width: 180px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.nct-progress > i { display: block; height: 100%; background: var(--nct-green); }
+
+/* ---------- danger vignette ---------- */
+
+.nct-danger {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 140px 30px rgba(190, 20, 20, 0.55);
+  opacity: 0;
+  transition: opacity 180ms linear;
+}
+
+.nct-hunting {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  transform: translateX(-50%);
+  color: var(--nct-red);
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  animation: nct-pulse 700ms ease-in-out infinite;
+  text-shadow: 0 0 12px rgba(255, 0, 0, 0.6);
+}
+
+@keyframes nct-pulse { 50% { opacity: 0.35; } }
+
+/* ---------- tablet ---------- */
+
+.nct-tablet {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 4, 6, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.nct-tablet-frame {
+  background: rgba(8, 12, 17, 0.96);
+  border: 1px solid var(--nct-line);
+  border-radius: 10px;
+  padding: 14px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.7);
+  max-width: min(92vw, 620px);
+}
+
+.nct-tablet-frame canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  border-radius: 4px;
+}
+
+.nct-tablet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 10px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--nct-dim);
+}
+
+.nct-legend {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: 10px;
+  color: var(--nct-dim);
+}
+
+.nct-legend span::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  background: currentColor;
+}
+
+/* ---------- screens (brief / pause / result) ---------- */
+
+.nct-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(30, 44, 62, 0.5), transparent 60%),
+    rgba(3, 5, 8, 0.94);
+  overflow-y: auto;
+  text-align: center;
+}
+
+.nct-title {
+  font-size: clamp(46px, 13vw, 108px);
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  line-height: 0.9;
+  margin: 0;
+  color: #eef4fb;
+  text-shadow: 0 0 34px rgba(90, 150, 230, 0.35);
+}
+
+.nct-tagline {
+  color: var(--nct-dim);
+  font-size: 12px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
+
+.nct-body {
+  max-width: 560px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #a9b6c6;
+}
+
+.nct-body strong { color: var(--nct-text); font-weight: 600; }
+
+.nct-diffs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.nct-diff {
+  pointer-events: auto;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--nct-line);
+  border-radius: 6px;
+  padding: 12px 16px;
+  color: var(--nct-text);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  min-width: 168px;
+  text-align: left;
+  transition: border-color 140ms, background 140ms, transform 100ms;
+}
+
+.nct-diff:hover { border-color: rgba(160, 200, 240, 0.55); background: rgba(255, 255, 255, 0.06); }
+.nct-diff[aria-pressed='true'] { border-color: var(--nct-amber); background: rgba(224, 161, 58, 0.12); }
+.nct-diff b { display: block; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 4px; }
+.nct-diff span { color: var(--nct-dim); font-size: 11px; line-height: 1.5; }
+
+.nct-btn {
+  pointer-events: auto;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  padding: 13px 34px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--nct-amber);
+  color: #100d06;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 100ms, filter 140ms;
+}
+
+.nct-btn:hover { filter: brightness(1.1); }
+.nct-btn:active { transform: scale(0.97); }
+
+.nct-btn.ghost {
+  background: transparent;
+  border-color: var(--nct-line);
+  color: var(--nct-text);
+  font-weight: 500;
+}
+
+.nct-btn.ghost:hover { border-color: rgba(160, 200, 240, 0.5); }
+
+.nct-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px 18px;
+  max-width: 560px;
+  width: 100%;
+  font-size: 11px;
+  color: var(--nct-dim);
+  text-align: left;
+}
+
+.nct-keys b {
+  display: inline-block;
+  min-width: 62px;
+  color: var(--nct-text);
+  font-weight: 600;
+}
+
+.nct-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+.nct-result-stats {
+  display: flex;
+  gap: 26px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.nct-result-stats div { text-align: center; }
+.nct-result-stats b { display: block; font-size: 24px; color: #fff; font-weight: 700; }
+
+.nct-verdict { font-size: 26px; letter-spacing: 0.22em; text-transform: uppercase; font-weight: 800; }
+.nct-verdict.win { color: var(--nct-green); }
+.nct-verdict.lose { color: var(--nct-red); }
+
+/* ---------- touch controls ---------- */
+
+.nct-touch {
+  position: absolute;
+  right: 10px;
+  bottom: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, 54px);
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.nct-touch button {
+  height: 54px;
+  border-radius: 8px;
+  border: 1px solid var(--nct-line);
+  background: rgba(10, 14, 20, 0.7);
+  color: var(--nct-text);
+  font-family: inherit;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.nct-touch button.active { background: rgba(224, 161, 58, 0.28); border-color: var(--nct-amber); }
+
+.nct-quality {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 10px;
+  color: var(--nct-dim);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.nct-quality button {
+  pointer-events: auto;
+  font-family: inherit;
+  font-size: 10px;
+  padding: 5px 11px;
+  border-radius: 4px;
+  border: 1px solid var(--nct-line);
+  background: transparent;
+  color: var(--nct-dim);
+  cursor: pointer;
+  letter-spacing: 0.1em;
+}
+
+.nct-quality button[aria-pressed='true'] { color: #0b0f14; background: var(--nct-blue); border-color: transparent; }
+
+@media (max-width: 720px) {
+  .nct-topleft, .nct-topright, .nct-bottomleft { font-size: 10px; padding: 6px 8px; }
+  .nct-big { font-size: 16px; }
+  .nct-messages { bottom: 96px; font-size: 11px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nct-hunting { animation: none; }
+  .nct-messages div { animation: none; }
+}
+
+/* ---- locker: the view through the vent slats ---------------------- */
+.nct-locker {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(3, 4, 6, 0.94) 0px,
+      rgba(3, 4, 6, 0.94) 15px,
+      rgba(3, 4, 6, 0.25) 19px,
+      rgba(3, 4, 6, 0) 22px,
+      rgba(3, 4, 6, 0) 40px,
+      rgba(3, 4, 6, 0.3) 43px,
+      rgba(3, 4, 6, 0.94) 46px
+    );
+  -webkit-mask-image: radial-gradient(ellipse 62% 48% at 50% 46%, #000 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse 62% 48% at 50% 46%, #000 55%, transparent 100%);
+  box-shadow: inset 0 0 0 100vmax rgba(3, 4, 6, 0.0);
+  animation: nct-breathe 3.6s ease-in-out infinite;
+}
+.nct-locker::before {
+  /* everything outside the slat panel is the inside of the door */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 64% 50% at 50% 46%, transparent 60%, rgba(3, 4, 6, 0.98) 78%);
+}
+.nct-locker.seen { animation-duration: 0.9s; }
+.nct-locker.seen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 120px rgba(160, 20, 30, 0.55);
+}
+@keyframes nct-breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(2px); }
+}
+
+/* ---- contract piece -------------------------------------------------- */
+.nct-prize {
+  margin-top: 4px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: #c8a6ff;
+  text-transform: uppercase;
+}
+.nct-prize.done { color: #5cffa8; text-decoration: line-through; }
+
+/* ---- grade ------------------------------------------------------------ */
+.nct-grade {
+  display: flex;
+  gap: 28px;
+  align-items: center;
+  justify-content: center;
+  margin: 10px 0 18px;
+  flex-wrap: wrap;
+}
+.nct-grade-letter {
+  font-size: clamp(72px, 14vw, 120px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: #cfd8e4;
+  text-shadow: 0 0 32px rgba(160, 140, 255, 0.35);
+}
+.nct-grade-letter.g-S { color: #e9dcff; text-shadow: 0 0 40px rgba(190, 150, 255, 0.8); }
+.nct-grade-letter.g-A { color: #5cffa8; text-shadow: 0 0 32px rgba(92, 255, 168, 0.45); }
+.nct-grade-letter.g-B { color: #e0a13a; }
+.nct-grade-letter.g-D { color: #ff6b6b; }
+.nct-grade-parts {
+  min-width: 220px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.nct-grade-parts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--nct-line);
+}
+.nct-grade-parts b.neg { color: #ff6b6b; }
+.nct-grade-parts .total { border-bottom: none; font-size: 15px; padding-top: 6px; }
+.nct-grade-parts .best { border-bottom: none; justify-content: flex-end; opacity: 0.7; font-size: 11px; }

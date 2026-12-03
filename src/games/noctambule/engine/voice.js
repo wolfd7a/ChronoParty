@@ -1,5 +1,5 @@
 /**
- * P.O.N. — Wren's voice.
+ * Noctambule — Wren's voice.
  *
  * Speech comes from the browser's own Web Speech API, so the companion
  * genuinely talks without the project shipping a single audio file. Voices vary

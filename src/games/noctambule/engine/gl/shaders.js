@@ -1,5 +1,5 @@
 /**
- * P.O.N. — GLSL for the WebGL2 renderer.
+ * Noctambule — GLSL for the WebGL2 renderer.
  *
  * The scene pass is a single fullscreen fragment shader that raycasts the grid
  * directly. That is unusual, and it is the right call here: the world is a

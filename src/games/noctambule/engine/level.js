@@ -1,5 +1,5 @@
 /**
- * P.O.N. — "Meridian Trust", the level.
+ * Noctambule — "Meridian Trust", the level.
  *
  * The building is carved out of a solid block rather than typed as an ASCII
  * map: the grid is easier to keep consistent that way, and the room/corridor
@@ -106,6 +106,17 @@ const LOOT = [
   { x: 45, y: 10, kind: 'cash', label: 'Petty cash' },
   { x: 24, y: 35, kind: 'data', label: 'Deed archive' },
   { x: 31, y: 43, kind: 'cash', label: 'Escrow box' },
+];
+
+/**
+ * Lockers and cabinets you can climb into. One per room, a few in the
+ * corridors. Hiding is safe only if nothing watched you get in — and the
+ * Warden checks lockers near where it last had you, so a locker is a bet on
+ * having broken line of sight first, not a panic button.
+ */
+const LOCKERS = [
+  [5, 3], [33, 10], [46, 2], [16, 27], [22, 27], [46, 27], [5, 43], [33, 43],
+  [12, 13], [24, 32], [18, 27], [37, 36], [1, 24],
 ];
 
 /** Sweeping wall cameras. `angle` is the centre of the sweep, in radians. */
@@ -427,6 +438,14 @@ export function buildLevel() {
     label: l.label,
     taken: false,
   }));
+  lv.lockers = LOCKERS.map(([x, y], id) => {
+    // Face away from the wall it stands against, into the room.
+    let face = 0;
+    for (const [dx, dy, a] of [[-1, 0, 0], [1, 0, Math.PI], [0, -1, Math.PI / 2], [0, 1, -Math.PI / 2]]) {
+      if (lv.walls[(y + dy) * MAP_W + (x + dx)] !== 0) { face = a; break; }
+    }
+    return { id, x: x + 0.5, y: y + 0.5, face, occupied: false, witnessed: false, open: 0 };
+  });
   lv.cameras = CAMERAS.map((c, i) => ({ ...c, id: i, phase: i * 1.3, disabled: false }));
   lv.droneRoutes = DRONE_ROUTES;
   lv.perches = PERCHES.map(([x, y]) => ({ x, y }));

@@ -1,5 +1,5 @@
 /**
- * P.O.N. — a very small particle system.
+ * Noctambule — a very small particle system.
  *
  * Particles are just sprites with velocity, so they ride the existing sprite
  * pass in both renderers rather than needing a path of their own. There is no

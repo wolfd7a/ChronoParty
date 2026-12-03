@@ -59,7 +59,7 @@ const Home = () => {
                 </button>
 
                 <button
-                    onClick={() => setGameState('pon')}
+                    onClick={() => setGameState('noctambule')}
                     style={{
                         marginTop: '0.5rem',
                         padding: '1.2rem',
@@ -73,7 +73,7 @@ const Home = () => {
                         fontFamily: 'ui-monospace, Menlo, Consolas, monospace'
                     }}
                 >
-                    P.O.N.
+                    NOCTAMBULE
                 </button>
             </div>
 
@@ -81,7 +81,7 @@ const Home = () => {
                 Faites deviner un maximum de cartes avant la fin du temps !
             </p>
             <p style={{ color: 'var(--text-secondary)', textAlign: 'center', maxWidth: '80%', fontSize: '0.8rem', opacity: 0.7 }}>
-                P.O.N. — braquage furtif en solo. Quelque chose vous chasse dans le noir.
+                Noctambule — braquage furtif en solo. Le Veilleur vous chasse dans le noir.
             </p>
         </div >
     );

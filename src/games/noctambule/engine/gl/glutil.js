@@ -1,5 +1,5 @@
 /**
- * P.O.N. — minimal WebGL2 helpers.
+ * Noctambule — minimal WebGL2 helpers.
  *
  * Deliberately small: this renderer draws exactly one primitive shape (a
  * fullscreen triangle) plus one instanced quad buffer, so there is no need for
@@ -29,7 +29,7 @@ export function compile(gl, type, src, label) {
   if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
     const log = gl.getShaderInfoLog(sh);
     gl.deleteShader(sh);
-    throw new Error(`[pon/gl] ${label} failed to compile:\n${log}`);
+    throw new Error(`[nct/gl] ${label} failed to compile:\n${log}`);
   }
   return sh;
 }
@@ -46,7 +46,7 @@ export function program(gl, vsSrc, fsSrc, label) {
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
     const log = gl.getProgramInfoLog(p);
     gl.deleteProgram(p);
-    throw new Error(`[pon/gl] ${label} failed to link:\n${log}`);
+    throw new Error(`[nct/gl] ${label} failed to link:\n${log}`);
   }
   // Cache every uniform location up front — location lookups are not free and
   // this renderer sets most uniforms every frame.
@@ -127,7 +127,7 @@ export function createFBO(gl, attachments) {
   const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   if (status !== gl.FRAMEBUFFER_COMPLETE) {
-    throw new Error(`[pon/gl] incomplete framebuffer: 0x${status.toString(16)}`);
+    throw new Error(`[nct/gl] incomplete framebuffer: 0x${status.toString(16)}`);
   }
   return fbo;
 }

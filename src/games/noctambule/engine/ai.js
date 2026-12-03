@@ -1,5 +1,5 @@
 /**
- * P.O.N. — the things that are looking for you.
+ * Noctambule — the things that are looking for you.
  *
  * Three tiers of threat, deliberately different in kind:
  *
@@ -55,6 +55,7 @@ export const DIFFICULTY = {
     strikes: 2,
     drones: 2,
     perchChance: 0.35,
+    searchChance: 0.35,
   },
   pro: {
     label: 'Professional',
@@ -70,6 +71,7 @@ export const DIFFICULTY = {
     strikes: 2,
     drones: 3,
     perchChance: 0.55,
+    searchChance: 0.6,
   },
   legend: {
     label: 'Urban Legend',
@@ -85,6 +87,7 @@ export const DIFFICULTY = {
     strikes: 1,
     drones: 4,
     perchChance: 0.75,
+    searchChance: 0.85,
   },
 };
 
@@ -148,8 +151,13 @@ class Walker {
 
 export class Predator extends Walker {
   constructor(level, cfg) {
-    // Starts as far from the dock as the perch list allows.
-    const start = level.perches[level.perches.length - 1];
+    // Starts somewhere far from the dock, but not the same place every run:
+    // knowing where it wakes up would make the opening a solved problem.
+    const far = level.perches.filter(
+      (q) => Math.hypot(q.x - level.spawn.x, q.y - level.spawn.y) > 22,
+    );
+    const pool = far.length ? far : level.perches;
+    const start = pool[Math.floor(Math.random() * pool.length)];
     super(level, start.x, start.y);
     this.cfg = cfg;
     this.pf = new Pathfinder(level);
@@ -170,6 +178,8 @@ export class Predator extends Walker {
     this.dropTimer = 0;
     this.dropsUsed = 0;
     this.dropCooldown = 20;
+    this.checking = null;     // locker it has decided to look inside
+    this.checkTimer = 0;
   }
 
   get speed() {
@@ -192,6 +202,7 @@ export class Predator extends Walker {
    * Sprinting through the lit lobby with the flashlight on is ~2.6.
    */
   exposure(p) {
+    if (p.hidden) return 0;
     const bright = brightnessAt(this.lv, p.x, p.y);
     let e = 0.12 + bright * 1.25;
     if (p.flashlightOn) e += 1.1;
@@ -202,6 +213,7 @@ export class Predator extends Walker {
   }
 
   canSee(p) {
+    if (p.hidden) return false;
     const d = this.distTo(p);
     if (d > 26) return false;
     if (!hasLineOfSight(this.lv, this.x, this.y, p.x, p.y)) return false;
@@ -327,6 +339,8 @@ export class Predator extends Walker {
         this.frame = this.distTo(p) < 3
           ? PRED_FRAME.LUNGE
           : PRED_FRAME.STRIDE_A + (Math.floor(this.animT * 7) % 2);
+      } else if (this.checking && this.checkTimer > 0) {
+        this.frame = PRED_FRAME.LUNGE;
       } else if (this.path.length) {
         this.frame = PRED_FRAME.STRIDE_A + (Math.floor(this.animT * 4) % 2);
       } else {
@@ -363,10 +377,16 @@ export class Predator extends Walker {
     this.timer -= dt;
     if (this.awareness > 0.62) {
       this.state = PRED.HUNT;
+      this.checking = null;
+      return;
+    }
+    if (this.checking) {
+      this.tickCheckLocker(dt, p, world);
       return;
     }
     if (this.lastKnown) this.setGoal(this.pf, this.lastKnown.x, this.lastKnown.y);
     const done = this.advance(dt, this.speed);
+    if (done && this.repathTimer <= 0 && this.maybeSearchLocker(world)) return;
     if ((done && this.repathTimer <= 0) || this.timer <= 0) {
       if (this.awareness > 0.3 && Math.random() < this.cfg.perchChance) {
         this.enterPerch(p, world);
@@ -425,7 +445,9 @@ export class Predator extends Walker {
 
   tickHunt(dt, p, world) {
     const d = this.distTo(p);
-    if (this.canSee(p)) {
+    // Watching you climb into a locker is as good as seeing you.
+    const watched = p.hidden && world.hiddenIn && world.hiddenIn.witnessed;
+    if (this.canSee(p) || watched) {
       this.lastSeen = 0;
       this.lastKnown = { x: p.x, y: p.y };
     }
@@ -532,6 +554,61 @@ export class Predator extends Walker {
     world.onEvent('whoosh', this);
   }
 
+  /**
+   * Having lost you near some lockers, it may decide to look inside one. It
+   * does not know which one you are in — it picks the nearest to where it last
+   * had you, which is exactly why hiding right where you were seen is a bad bet.
+   */
+  maybeSearchLocker(world) {
+    const lk = this.lastKnown;
+    const lockers = world.lockers;
+    if (!lk || !lockers || Math.random() > this.cfg.searchChance) return false;
+    let best = null;
+    let bestD = 4.5;
+    for (const l of lockers) {
+      if (l.checkedAt && this.animT - l.checkedAt < 25) continue;
+      const d = Math.hypot(l.x - lk.x, l.y - lk.y);
+      if (d < bestD) {
+        bestD = d;
+        best = l;
+      }
+    }
+    if (!best) return false;
+    this.checking = best;
+    this.checkTimer = 0;
+    this.timer = Math.max(this.timer, 8);
+    this.setGoal(this.pf, best.x, best.y, true);
+    return true;
+  }
+
+  tickCheckLocker(dt, p, world) {
+    const l = this.checking;
+    if (this.checkTimer <= 0) {
+      const arrived = this.advance(dt, this.speed) || Math.hypot(l.x - this.x, l.y - this.y) < 0.8;
+      if (!arrived) return;
+      // Stand in front of it, and wrench it open.
+      this.checkTimer = 1.15;
+      this.path = [];
+      this.angle = l.face + Math.PI;
+      l.open = 1;
+      l.checkedAt = this.animT;
+      world.onEvent('lockerCheck', l);
+      return;
+    }
+    this.checkTimer -= dt;
+    this.frame = PRED_FRAME.LUNGE;
+    if (this.checkTimer > 0) return;
+    this.checking = null;
+    if (l.occupied && p.hidden) {
+      this.state = PRED.TAKEDOWN;
+      world.onEvent('takedown', this);
+      return;
+    }
+    this.state = PRED.PATROL;
+    this.awareness = Math.min(this.awareness, 0.35);
+    this.path = [];
+  }
+
   /** It is not on screen during this state; it is "somewhere else". */
   tickPerch(dt, p, world) {
     this.timer -= dt;
@@ -557,6 +634,7 @@ export class Predator extends Walker {
     if (this.state === PRED.HUNT) this.state = PRED.INVESTIGATE;
     this.path = [];
     this.goal = null;
+    this.checking = null;
   }
 
   /** Called after a takedown so the run can continue. */
@@ -571,6 +649,7 @@ export class Predator extends Walker {
     this.stunned = 6;
     this.path = [];
     this.goal = null;
+    this.checking = null;
   }
 }
 
@@ -592,6 +671,7 @@ export class Drone extends Walker {
   }
 
   canSee(p) {
+    if (p.hidden) return false;
     const d = Math.hypot(p.x - this.x, p.y - this.y);
     if (d > 10) return false;
     if (p.crouching && d > 6.5) return false;
@@ -668,7 +748,7 @@ export function updateCameras(lv, dt, world) {
     const dy = p.y - c.y;
     const d = Math.hypot(dx, dy);
     let seen = false;
-    if (d < c.range && hasLineOfSight(lv, c.x, c.y, p.x, p.y)) {
+    if (!p.hidden && d < c.range && hasLineOfSight(lv, c.x, c.y, p.x, p.y)) {
       const to = Math.atan2(dy, dx);
       if (Math.abs(angDiff(to, c.aim)) < 0.42) {
         // Crouching low behind counters buys you a little, but not much.

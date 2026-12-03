@@ -1,5 +1,5 @@
 /**
- * P.O.N. — the game itself.
+ * Noctambule — the game itself.
  *
  * Owns the fixed-timestep simulation, the player, input (keyboard + pointer
  * lock, and a touch layer for phones), and the bridge to React: the UI never
@@ -70,7 +70,7 @@ export class Game {
     // Dev-only handle so the running simulation can be poked from the console
     // or a browser test — teleporting the predator is the only practical way
     // to exercise the chase without playing for five minutes.
-    if (import.meta.env?.DEV) window.__PON__ = this;
+    if (import.meta.env?.DEV) window.__NCT__ = this;
   }
 
   /* ---------------------------------------------------------------- */
@@ -140,8 +140,18 @@ export class Game {
     this.idleFor = 0;
     this.justBagged = 0;
     this.ceilingWarnFor = 0;
+    this.hiddenIn = null;
+    this.wasHolding = false;
+    this.stats = { spotted: 0, alerts: 0, hides: 0, wrenLost: false };
+
+    // One data piece per run is the one the client actually wants. It pays
+    // triple, and it is somewhere different every time.
+    const data = lv.loot.filter((l) => l.kind === 'data');
+    this.prize = data[Math.floor(Math.random() * data.length)];
+    this.prize.prize = true;
 
     this.pushMessage('Meridian Trust. Six pieces minimum, two of them data.', 6);
+    this.pushMessage(`The client pays triple for the ${this.prize.label}.`, 7);
     this.pushMessage('Get to the fire stairwell when you have them.', 6);
   }
 
@@ -364,7 +374,10 @@ export class Game {
       emitNoise: (x, y, l) => this.emitNoise(x, y, l),
       takeLoot: (l, by) => this.takeLoot(l, by),
       onCompanionDown: () => this.handleCompanionDown(),
+      lockers: this.lv.lockers,
+      hiddenIn: this.hiddenIn,
       onCompanionLost: () => {
+        this.stats.wrenLost = true;
         this.speakEvent('lost');
         this.pushMessage('Wren is gone. You are on your own now.', 6);
         this.audio.stinger();
@@ -378,6 +391,7 @@ export class Game {
       this.companion.update(dt, world);
     }
 
+    for (const l of this.lv.lockers) l.open = Math.max(0, l.open - dt * 0.6);
     this.particles.update(dt);
     this.shake = Math.max(0, this.shake - dt * 1.9);
     this.ceilingWarnFor = Math.max(0, this.ceilingWarnFor - dt);
@@ -482,6 +496,12 @@ export class Game {
       this.touch.lookDY = 0;
     }
 
+    if (this.hiddenIn) {
+      this.updateHidden(dt);
+      return;
+    }
+    p.hidden = false;
+
     // --- intent ---
     let fwd = 0;
     let strafe = 0;
@@ -559,6 +579,74 @@ export class Game {
     p.height = p.crouching ? 0.32 : 0.5;
   }
 
+  /**
+   * Inside a locker: no movement, no light, no sound, and only the view
+   * through the slats — a limited arc either side of the door.
+   */
+  updateHidden(dt) {
+    const p = this.player;
+    const l = this.hiddenIn;
+    const off = Math.atan2(Math.sin(p.angle - l.face), Math.cos(p.angle - l.face));
+    p.angle = l.face + Math.max(-0.6, Math.min(0.6, off));
+    p.pitch = Math.max(-0.2, Math.min(0.2, p.pitch));
+    p.x = l.x;
+    p.y = l.y;
+    p.hidden = true;
+    p.crouching = false;
+    p.sprinting = false;
+    p.flashlightOn = false;
+    p.speed = 0;
+    p.moveNoise = 0;
+    p.height = 0.47;
+    p.bob += dt * 0.9;
+    p.battery = Math.min(100, p.battery + 0.85 * dt);
+    p.staminaLock = 0;
+    p.stamina = Math.min(100, p.stamina + 22 * dt);
+  }
+
+  enterLocker(l) {
+    const p = this.player;
+    // If it is looking at you as the door closes, the locker is not a hiding
+    // place — it is a box with you in it.
+    const pr = this.predator;
+    l.witnessed = pr.state !== PRED.DORMANT && pr.state !== PRED.PERCH
+      && pr.awareness > 0.45 && pr.canSee(p);
+    l.occupied = true;
+    l.open = 0.6;
+    this.hiddenIn = l;
+    this.stats.hides += 1;
+    this.exitPos = { x: p.x, y: p.y };
+    p.angle = l.face;
+    p.pitch = 0;
+    this.audio.thump(0.35);
+    this.emitNoise(l.x, l.y, 0.3);
+    if (this.companion.active && !l.witnessed) this.speakEvent('hide');
+    this.pushMessage(l.witnessed ? 'It saw you get in.' : 'Inside. Hold still.', 2.5);
+  }
+
+  leaveLocker() {
+    const l = this.hiddenIn;
+    if (!l) return;
+    const p = this.player;
+    l.occupied = false;
+    l.witnessed = false;
+    l.open = 0.6;
+    this.hiddenIn = null;
+    p.hidden = false;
+    // Step out through the door; fall back to where you got in.
+    const ox = l.x + Math.cos(l.face) * 0.7;
+    const oy = l.y + Math.sin(l.face) * 0.7;
+    if (!this.blocked(ox, oy)) {
+      p.x = ox;
+      p.y = oy;
+    } else if (this.exitPos) {
+      p.x = this.exitPos.x;
+      p.y = this.exitPos.y;
+    }
+    this.audio.thump(0.3);
+    this.emitNoise(l.x, l.y, 0.35);
+  }
+
   moveWithCollision(p, dx, dy) {
     const r = PLAYER_RADIUS;
     // Axis-separated so sliding along a wall feels right.
@@ -594,9 +682,24 @@ export class Game {
   updateInteraction(dt) {
     const p = this.player;
     this.pickupCooldown = Math.max(0, this.pickupCooldown - dt);
+    const holding = this.keys.has('e') || this.buttons.interact;
+    const pressed = holding && !this.wasHolding;
+    this.wasHolding = holding;
+
+    if (this.hiddenIn) {
+      this.focus = { type: 'leave', prompt: '[E] Step out' };
+      if (pressed) this.leaveLocker();
+      return;
+    }
+
     const target = this.findInteractable();
     this.focus = target;
-    const holding = this.keys.has('e') || this.buttons.interact;
+
+    if (target && target.type === 'locker') {
+      if (pressed) this.enterLocker(target.ref);
+      this.interactTimer = 0;
+      return;
+    }
 
     if (!target || !holding) {
       this.interactTimer = 0;
@@ -655,6 +758,13 @@ export class Game {
         best = { type: 'loot', ref: l, label: l.label, prompt: `[E] Take — ${l.label}` };
       }
     }
+    for (const l of this.lv.lockers) {
+      const d = Math.hypot(l.x - p.x, l.y - p.y);
+      if (d < 1.05 && d < bestD) {
+        bestD = d;
+        best = { type: 'locker', ref: l, label: 'Locker', prompt: '[E] Hide in the locker' };
+      }
+    }
     for (const t of this.terminals) {
       if (t.used) continue;
       const d = Math.hypot(t.x - p.x, t.y - p.y);
@@ -695,7 +805,11 @@ export class Game {
     this.bag.items += 1;
     if (l.kind === 'data') this.bag.data += 1;
     else this.bag.cash += 1;
-    this.bag.value += l.kind === 'data' ? 40000 : 25000;
+    this.bag.value += l.prize ? 120000 : l.kind === 'data' ? 40000 : 25000;
+    if (l.prize) {
+      this.bag.prize = true;
+      this.pushMessage('That is the one the client wanted.', 3.5);
+    }
     this.player.carrying = this.bag.items;
     this.justBagged = 1.5;
     this.audio.pickup(l.kind);
@@ -770,6 +884,7 @@ export class Game {
     const cam = this.camVectors();
     switch (type) {
       case 'spotted':
+        this.stats.spotted += 1;
         this.audio.stinger();
         this.pushMessage('It has seen you.', 3);
         break;
@@ -802,6 +917,7 @@ export class Game {
         this.pushMessage('It came through the ceiling.', 3);
         break;
       case 'droneAlert':
+        this.stats.alerts += 1;
         this.audio.alarm(src.x - this.player.x, src.y - this.player.y, cam);
         this.heat = Math.min(1, this.heat + 0.18);
         this.predator.hear({ x: this.player.x, y: this.player.y, loudness: 1.6 });
@@ -809,12 +925,20 @@ export class Game {
         this.pushMessage('Drone has eyes on you.', 3);
         break;
       case 'cameraAlert':
+        this.stats.alerts += 1;
         this.audio.alarm(src.x - this.player.x, src.y - this.player.y, cam);
         this.heat = Math.min(1, this.heat + 0.22);
         this.predator.hear({ x: this.player.x, y: this.player.y, loudness: 1.4 });
         this.predator.wake();
         this.pushMessage('Camera flagged you.', 3);
         break;
+      case 'lockerCheck': {
+        const d = Math.hypot(src.x - this.player.x, src.y - this.player.y);
+        this.audio.impact(src.x - this.player.x, src.y - this.player.y, cam, 0.45);
+        if (d < 3) this.shake = Math.max(this.shake, 0.3);
+        if (d < 16 && src !== this.hiddenIn) this.pushMessage('A locker door is wrenched open nearby.', 3);
+        break;
+      }
       case 'takedown':
         this.beginTakedown();
         break;
@@ -840,6 +964,12 @@ export class Game {
     }
     // It does not kill you. It takes the bag and leaves you for the police —
     // which, on the clock, is arguably worse.
+    if (this.hiddenIn) {
+      this.hiddenIn.occupied = false;
+      this.hiddenIn.witnessed = false;
+      this.hiddenIn = null;
+      this.player.hidden = false;
+    }
     for (const l of this.lv.loot) l.taken = false;
     this.bag = { items: 0, data: 0, cash: 0, value: 0 };
     this.player.carrying = 0;
@@ -865,6 +995,9 @@ export class Game {
       heat: this.heat,
       difficulty: this.difficultyKey,
       strikesLeft: this.strikes,
+      strikesMax: this.cfg.strikes,
+      stats: { ...this.stats },
+      prize: this.prize?.label,
     });
     this.emitHud();
   }
@@ -918,9 +1051,21 @@ export class Game {
         x: l.x,
         y: l.y,
         kind: l.kind === 'data' ? 'data' : 'cash',
-        worldH: 0.13,
+        worldH: l.prize ? 0.16 : 0.13,
         z: 0.01,
-        glow: l.kind === 'data' ? 0.7 : 0,
+        glow: l.prize ? 1.6 : l.kind === 'data' ? 0.7 : 0,
+      });
+    }
+    for (const l of this.lv.lockers) {
+      if (l === this.hiddenIn) continue;
+      // Sits flush against its wall rather than in the middle of the cell.
+      out.push({
+        x: l.x - Math.cos(l.face) * 0.28,
+        y: l.y - Math.sin(l.face) * 0.28,
+        kind: l.open > 0.05 ? 'lockerOpen' : 'locker',
+        worldH: 0.84,
+        z: 0,
+        glow: 0,
       });
     }
     for (const c of this.lv.cameras) {
@@ -979,7 +1124,7 @@ export class Game {
     if (pr.state !== PRED.PERCH && Math.hypot(pr.x - p.x, pr.y - p.y) < 22) {
       out.push({
         x: pr.x, y: pr.y, z: 0.74 + (pr.z || 0), radius: 6.5,
-        r: 0.42, g: 0.7, b: 1.0,
+        r: 0.68, g: 0.58, b: 1.0,
         // It flares on impact — the room briefly reads in cold blue.
         intensity: pr.state === PRED.DESCEND && pr.dropPhase === 'recover' ? 4.5 : 1.9,
       });
@@ -1106,7 +1251,11 @@ export class Game {
       dread: this.dread,
       noise: p.moveNoise,
       exposure: bright,
-      hidden: bright < 0.18 && !p.flashlightOn && p.crouching,
+      hidden: !!this.hiddenIn || (bright < 0.18 && !p.flashlightOn && p.crouching),
+      inLocker: !!this.hiddenIn,
+      lockerWitnessed: !!this.hiddenIn?.witnessed,
+      prize: this.prize?.label,
+      prizeTaken: !!this.bag.prize,
       zone: zoneNameAt(this.lv, p.x, p.y),
       prompt: this.focus ? this.focus.prompt : null,
       progress: this.focus && this.focus.type === 'terminal' ? this.focus.ref.progress : 0,

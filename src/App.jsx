@@ -6,14 +6,14 @@ import Setup from './screens/Setup';
 import './App.css';
 
 import RoundResults from './screens/RoundResults';
-import PonGame from './games/pon/PonGame';
+import NoctambuleGame from './games/noctambule/NoctambuleGame';
 
 const GameContainer = () => {
   const { gameState, setGameState } = useGame();
 
-  // P.O.N. takes over the whole viewport, so it renders outside the container.
-  if (gameState === 'pon') {
-    return <PonGame onExit={() => setGameState('home')} />;
+  // Noctambule takes over the whole viewport, so it renders outside the container.
+  if (gameState === 'noctambule') {
+    return <NoctambuleGame onExit={() => setGameState('home')} />;
   }
 
   return (

@@ -1,5 +1,5 @@
 /**
- * P.O.N. — WebGL2 renderer.
+ * Noctambule — WebGL2 renderer.
  *
  * Same contract as the software renderer (`resize`, `render(scene)`), a very
  * different pipeline:
@@ -47,7 +47,7 @@ export class GLRenderer {
       if (!gl) return null;
       return new GLRenderer(canvas, gl);
     } catch (err) {
-      console.warn('[pon] WebGL2 renderer unavailable, falling back:', err.message);
+      console.warn('[nct] WebGL2 renderer unavailable, falling back:', err.message);
       return null;
     }
   }

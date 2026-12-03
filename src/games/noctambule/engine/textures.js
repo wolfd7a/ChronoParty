@@ -1,5 +1,5 @@
 /**
- * P.O.N. — procedural texture + sprite atlas.
+ * Noctambule — procedural texture + sprite atlas.
  *
  * Every wall, floor, ceiling and sprite in the game is painted at runtime onto
  * an offscreen canvas and read back as raw RGBA bytes. Nothing here ships as a
@@ -437,166 +437,220 @@ function texCeilConcrete(seed) {
 /* ------------------------------------------------------------------ */
 
 /**
- * The predator. Deliberately read as a silhouette: the player should mostly
- * see a shape and two eyes, never enough detail to feel safe about it.
- * `pose` drives cape spread and stride so the same painter covers all frames.
+ * The Warden. An original design built to read at a glance in the dark and
+ * to be unlike anything friendly:
+ *
+ *  - far too tall and far too thin, with arms that hang past the knee;
+ *  - a long greatcoat whose hem has rotted into ragged strips — never a cape;
+ *  - a high stiff collar and a deep hood around a smooth, featureless mask;
+ *  - one vertical slit of three stacked lenses instead of eyes.
+ *
+ * The silhouette carries it: at corridor distance the player should see a
+ * hunched column with a vertical line of light, and nothing to feel safe about.
+ * `pose` drives coat flare, stride, crouch and reach, so one painter covers
+ * every frame.
  */
 function drawPredator(g, w, h, pose, rnd) {
   const cx = w / 2;
-  const cape = pose.cape; // 0 = furled, 1+ = full spread
-  const stride = pose.stride; // -1..1
-  const crouch = pose.crouch || 0; // 0 = upright, 1 = fully compressed
-  const arms = pose.arms || 0; // 0 = at the sides, 1 = flung wide
+  const flare = pose.coat; // 0 = hanging, 1+ = blown open
+  const stride = pose.stride || 0;
+  const crouch = pose.crouch || 0;
+  const reach = pose.arms || 0;
+  const lean = pose.lean || 0;
 
   g.clearRect(0, 0, w, h);
-
-  // Crouching shortens the legs and drops the mass, which is what sells both
-  // the tucked descent and the landing.
-  const legTop = h * 0.58 + crouch * h * 0.14;
-  const legLen = h * 0.41 - crouch * h * 0.2;
-
-  // --- legs (drawn first, so the cape falls in front of them) ----------
-  g.fillStyle = '#070a0f';
-  g.fillRect(cx - w * 0.135 + stride * w * 0.055, legTop, w * 0.105, legLen);
-  g.fillRect(cx + w * 0.03 - stride * w * 0.055, legTop, w * 0.105, legLen);
-
-  // Everything above the legs rides down together when crouched.
   g.save();
-  g.translate(0, crouch * h * 0.15);
+  g.imageSmoothingEnabled = true;
 
-  // --- cape -----------------------------------------------------------
-  // Kept narrow at rest: at the size this is normally seen, a wide cape stops
-  // reading as a figure and starts reading as a bell.
-  const spread = 0.1 + cape * 0.32;
-  const hemW = w * (0.07 + cape * 0.26);
-  const hemY = h * 0.8;
-  g.fillStyle = '#04060a';
-  g.beginPath();
-  g.moveTo(cx, h * 0.19);
-  g.bezierCurveTo(
-    cx - w * spread, h * 0.26,
-    cx - w * (spread + 0.07), h * 0.6,
-    cx - hemW, hemY,
-  );
-  g.lineTo(cx + hemW, hemY);
-  g.bezierCurveTo(
-    cx + w * (spread + 0.07), h * 0.6,
-    cx + w * spread, h * 0.26,
-    cx, h * 0.19,
-  );
-  g.closePath();
-  g.fill();
+  const drop = crouch * h * 0.17;
+  const shoulderY = h * 0.2 + drop;
+  const hemY = h * 0.86 + drop * 0.25;
 
-  // scalloped cape hem — the tell that it is a cape and not a coat
-  for (let i = -3; i <= 3; i++) {
-    const sx = cx + (i / 3) * hemW;
-    g.beginPath();
-    g.arc(sx, hemY, hemW / 4.6, 0, Math.PI);
-    g.fill();
-  }
-
-  // rim light so it separates from a black corridor
-  g.strokeStyle = 'rgba(120,150,190,0.32)';
-  g.lineWidth = 1.4;
-  g.beginPath();
-  g.moveTo(cx - hemW, hemY);
-  g.bezierCurveTo(
-    cx - w * (spread + 0.07), h * 0.6,
-    cx - w * spread, h * 0.26,
-    cx, h * 0.19,
-  );
-  g.stroke();
-
-  // --- torso ----------------------------------------------------------
-  g.fillStyle = '#0a0e14';
-  g.beginPath();
-  g.moveTo(cx - w * 0.19, h * 0.31);
-  g.lineTo(cx + w * 0.19, h * 0.31);
-  g.lineTo(cx + w * 0.13, h * 0.7);
-  g.lineTo(cx - w * 0.13, h * 0.7);
-  g.closePath();
-  g.fill();
-
-  // chest emblem, barely legible — a suggestion, not a logo
-  g.fillStyle = 'rgba(40,48,60,0.75)';
-  g.beginPath();
-  g.ellipse(cx, h * 0.42, w * 0.1, h * 0.035, 0, 0, Math.PI * 2);
-  g.fill();
-
-  // gauntlets — flung wide during the drop
-  g.fillStyle = '#06090e';
-  const armOut = arms * w * 0.16;
-  const armUp = arms * h * 0.07;
-  g.fillRect(cx - w * 0.26 - armOut, h * 0.4 - armUp, w * 0.08 + armOut * 0.6, h * 0.16);
-  g.fillRect(cx + w * 0.18 + armOut - armOut * 0.6, h * 0.4 - armUp, w * 0.08 + armOut * 0.6, h * 0.16);
-
-  // --- cowl -----------------------------------------------------------
-  // The ears do the heavy lifting: at the size this sprite is usually seen,
-  // two horns against a corridor ceiling is the entire read.
-  g.fillStyle = '#080b11';
-  g.beginPath();
-  g.ellipse(cx, h * 0.225, w * 0.135, h * 0.095, 0, 0, Math.PI * 2);
-  g.fill();
+  // --- legs: thin, and mostly lost behind the coat strips -------------
+  g.fillStyle = '#060608';
+  const legTop = h * 0.6 + drop * 0.6;
+  const legLen = h * 0.995 - legTop;
   for (const s of [-1, 1]) {
+    const off = s * w * 0.055 + s * stride * w * 0.05;
     g.beginPath();
-    g.moveTo(cx + s * w * 0.135, h * 0.2);
-    g.lineTo(cx + s * w * 0.175, h * 0.02);
-    g.lineTo(cx + s * w * 0.055, h * 0.155);
+    g.moveTo(cx + off - w * 0.03, legTop);
+    g.lineTo(cx + off + w * 0.03, legTop);
+    g.lineTo(cx + off + w * 0.022 + s * crouch * w * 0.06, legTop + legLen);
+    g.lineTo(cx + off - w * 0.05 + s * crouch * w * 0.06, legTop + legLen);
     g.closePath();
     g.fill();
-    // a hairline of rim light down the outer edge of each ear
-    g.strokeStyle = 'rgba(130,160,200,0.4)';
-    g.lineWidth = 1;
-    g.beginPath();
-    g.moveTo(cx + s * w * 0.135, h * 0.2);
-    g.lineTo(cx + s * w * 0.175, h * 0.02);
-    g.stroke();
   }
 
-  // jaw catches a little light
-  g.fillStyle = 'rgba(70,80,96,0.5)';
+  g.translate(lean * w * 0.06, 0);
+
+  // --- greatcoat ------------------------------------------------------
+  // A-line from narrow, hunched shoulders. The hem is cut into strips of
+  // uneven length that fan apart as the coat flares.
+  const shW = w * 0.17;
+  const hemHalf = w * (0.2 + flare * 0.2);
+  const strips = 7;
+  const coat = g.createLinearGradient(cx - hemHalf, 0, cx + hemHalf, 0);
+  coat.addColorStop(0, '#09080a');
+  coat.addColorStop(0.55, '#100e10');
+  coat.addColorStop(1, '#070608');
+  g.fillStyle = coat;
   g.beginPath();
-  g.ellipse(cx, h * 0.27, w * 0.075, h * 0.035, 0, 0, Math.PI * 2);
+  g.moveTo(cx - shW, shoulderY);
+  g.quadraticCurveTo(cx - shW * 1.1, h * 0.45 + drop, cx - hemHalf, hemY - h * 0.08);
+  for (let i = 0; i <= strips; i++) {
+    const u = i / strips;
+    const x = cx - hemHalf + u * hemHalf * 2;
+    if (i < strips) {
+      const len = h * (0.05 + rnd() * 0.09) * (1 + flare * 0.35);
+      const tipX = x + (hemHalf * 2) / strips * 0.5 + (u - 0.5) * flare * w * 0.12;
+      g.lineTo(x, hemY - h * 0.02);
+      g.lineTo(tipX, hemY + len - flare * h * 0.06);
+    }
+  }
+  g.lineTo(cx + hemHalf, hemY - h * 0.08);
+  g.quadraticCurveTo(cx + shW * 1.1, h * 0.45 + drop, cx + shW, shoulderY);
+  g.closePath();
   g.fill();
 
-  // --- eyes: the only bright thing on the model ------------------------
-  const eyeY = h * 0.21;
-  for (const s of [-1, 1]) {
-    const ex = cx + s * w * 0.062;
-    const glow = g.createRadialGradient(ex, eyeY, 0, ex, eyeY, w * 0.14);
-    glow.addColorStop(0, 'rgba(200,232,255,0.85)');
-    glow.addColorStop(0.35, 'rgba(120,190,255,0.3)');
-    glow.addColorStop(1, 'rgba(90,160,255,0)');
-    g.fillStyle = glow;
-    g.fillRect(ex - w * 0.14, eyeY - w * 0.14, w * 0.28, w * 0.28);
-    g.fillStyle = '#eaf6ff';
+  // Seam and fold lines, just enough to read as cloth up close.
+  g.strokeStyle = 'rgba(52,46,50,0.55)';
+  g.lineWidth = 1;
+  for (const f of [-0.42, -0.12, 0.2, 0.47]) {
     g.beginPath();
-    g.ellipse(ex, eyeY, w * 0.035, h * 0.011, s * 0.25, 0, Math.PI * 2);
+    g.moveTo(cx + f * shW, shoulderY + h * 0.08);
+    g.quadraticCurveTo(cx + f * shW * 1.6, h * 0.6 + drop, cx + f * hemHalf * 1.1, hemY);
+    g.stroke();
+  }
+  // Belt of straps across the waist.
+  g.fillStyle = 'rgba(30,26,28,0.95)';
+  g.fillRect(cx - shW * 1.02, h * 0.5 + drop * 0.8, shW * 2.04, h * 0.018);
+  g.fillStyle = 'rgba(92,84,80,0.6)';
+  g.fillRect(cx - w * 0.015, h * 0.5 + drop * 0.8, w * 0.03, h * 0.018);
+
+  // --- arms: too long, ending in long fingers --------------------------
+  const armLen = h * (0.5 - crouch * 0.08);
+  for (const s of [-1, 1]) {
+    const sx = cx + s * shW * 0.95;
+    const sy = shoulderY + h * 0.02;
+    // Angle from straight down: hanging at rest, flung outward when reaching.
+    const ang = s * (0.07 + reach * 1.05 + Math.max(0, stride * s) * 0.05);
+    const ex = sx + Math.sin(ang) * armLen;
+    const ey = sy + Math.cos(ang) * armLen;
+    g.strokeStyle = '#08070a';
+    g.lineCap = 'round';
+    g.lineWidth = w * 0.06;
+    g.beginPath();
+    g.moveTo(sx, sy);
+    g.quadraticCurveTo(sx + Math.sin(ang) * armLen * 0.5 + s * w * 0.03, sy + Math.cos(ang) * armLen * 0.5, ex, ey);
+    g.stroke();
+    // fingers
+    g.lineWidth = 1.3;
+    g.strokeStyle = '#0c0b0e';
+    for (let k = -1; k <= 1; k++) {
+      const fa = ang + k * 0.16;
+      g.beginPath();
+      g.moveTo(ex, ey);
+      g.lineTo(ex + Math.sin(fa) * h * 0.06, ey + Math.cos(fa) * h * 0.06);
+      g.stroke();
+    }
+  }
+
+  // --- collar + hood ---------------------------------------------------
+  // A stiff collar stands up either side of the hood. It is lower than the
+  // crown of the head and flat-topped: nothing about it reads as ears.
+  const headY = h * 0.115 + drop;
+  g.fillStyle = '#0b0a0c';
+  g.beginPath();
+  g.moveTo(cx - shW * 1.05, shoulderY + h * 0.01);
+  g.lineTo(cx - w * 0.15, headY + h * 0.035);
+  g.lineTo(cx - w * 0.07, headY + h * 0.055);
+  g.lineTo(cx + w * 0.07, headY + h * 0.055);
+  g.lineTo(cx + w * 0.15, headY + h * 0.035);
+  g.lineTo(cx + shW * 1.05, shoulderY + h * 0.01);
+  g.closePath();
+  g.fill();
+
+  // hood: a tall rounded point, tipped slightly forward
+  g.fillStyle = '#0d0b0e';
+  g.beginPath();
+  g.moveTo(cx - w * 0.1, headY + h * 0.07);
+  g.quadraticCurveTo(cx - w * 0.115, headY - h * 0.05, cx + w * 0.015, headY - h * 0.075);
+  g.quadraticCurveTo(cx + w * 0.11, headY - h * 0.04, cx + w * 0.1, headY + h * 0.07);
+  g.closePath();
+  g.fill();
+
+  // mask: a pale, smooth oval set deep in the hood
+  const maskY = headY + h * 0.012;
+  const mg = g.createLinearGradient(cx - w * 0.06, 0, cx + w * 0.06, 0);
+  mg.addColorStop(0, 'rgba(70,66,70,0.9)');
+  mg.addColorStop(0.5, 'rgba(122,116,118,0.95)');
+  mg.addColorStop(1, 'rgba(58,54,60,0.9)');
+  g.fillStyle = mg;
+  g.beginPath();
+  g.ellipse(cx, maskY, w * 0.052, h * 0.042, 0, 0, Math.PI * 2);
+  g.fill();
+  // hood shadow over the top of the mask
+  g.fillStyle = 'rgba(8,7,10,0.75)';
+  g.beginPath();
+  g.ellipse(cx, maskY - h * 0.03, w * 0.07, h * 0.022, 0, 0, Math.PI * 2);
+  g.fill();
+
+  // --- the lens: three stacked lights in a vertical slit ---------------
+  // The only bright thing on the model; it is what the player learns to fear.
+  g.fillStyle = '#050407';
+  g.fillRect(cx - w * 0.009, maskY - h * 0.03, w * 0.018, h * 0.062);
+  // A tall, narrow halo around the slit, then three hard points. Kept small:
+  // a round bloom swallows the head and the shape stops reading.
+  g.save();
+  g.translate(cx, maskY);
+  g.scale(0.28, 1);
+  const halo = g.createRadialGradient(0, 0, 0, 0, 0, h * 0.05);
+  halo.addColorStop(0, 'rgba(214,198,255,0.55)');
+  halo.addColorStop(1, 'rgba(150,120,255,0)');
+  g.fillStyle = halo;
+  g.fillRect(-h * 0.05, -h * 0.05, h * 0.1, h * 0.1);
+  g.restore();
+  for (let k = 0; k < 3; k++) {
+    const ly = maskY - h * 0.019 + k * h * 0.019;
+    g.fillStyle = k === 1 ? '#fbf7ff' : '#d9ccff';
+    g.beginPath();
+    g.arc(cx, ly, w * (k === 1 ? 0.011 : 0.0075), 0, Math.PI * 2);
     g.fill();
   }
+
+  // --- rim light down one side, so it separates from a black corridor --
+  g.strokeStyle = 'rgba(170,156,215,0.3)';
+  g.lineWidth = 1.2;
+  g.beginPath();
+  g.moveTo(cx + w * 0.01, headY - h * 0.074);
+  g.quadraticCurveTo(cx + w * 0.11, headY - h * 0.04, cx + w * 0.1, headY + h * 0.06);
+  g.lineTo(cx + shW, shoulderY);
+  g.quadraticCurveTo(cx + shW * 1.1, h * 0.45 + drop, cx + hemHalf, hemY - h * 0.08);
+  g.stroke();
 
   g.restore();
 
-  // faint dust motes so it never sits perfectly still
-  for (let i = 0; i < 12; i++) {
-    g.fillStyle = `rgba(150,175,205,${0.04 + rnd() * 0.05})`;
-    g.fillRect(rnd() * w, h * 0.2 + rnd() * h * 0.7, 1, 1);
+  // faint motes so it never sits perfectly still
+  for (let i = 0; i < 14; i++) {
+    g.fillStyle = `rgba(170,160,205,${0.03 + rnd() * 0.05})`;
+    g.fillRect(rnd() * w, h * 0.15 + rnd() * h * 0.75, 1, 1);
   }
 }
 
 /** Frame order is fixed; see PRED_FRAME in ai.js. */
 const PREDATOR_POSES = [
-  { cape: 0.15, stride: 0 },                            // 0 idle / watching
-  { cape: 0.35, stride: 1 },                            // 1 stride A
-  { cape: 0.3, stride: 0 },                             // 2 pass
-  { cape: 1.0, stride: -0.6 },                          // 3 lunge
-  { cape: 1.6, stride: 0, crouch: 0.5, arms: 1 },       // 4 falling, cape flared
-  { cape: 0.45, stride: 0, crouch: 1, arms: 0.3 },      // 5 landed, three-point
+  { coat: 0.1, stride: 0 },                                  // 0 idle / watching
+  { coat: 0.3, stride: 1, lean: 0.4 },                       // 1 stride A
+  { coat: 0.25, stride: -1, lean: 0.4 },                     // 2 stride B
+  { coat: 0.8, stride: -0.6, arms: 0.55, lean: 0.8 },        // 3 lunge, reaching
+  { coat: 1.5, stride: 0, crouch: 0.4, arms: 1 },            // 4 falling, coat blown open
+  { coat: 0.5, stride: 0.4, crouch: 1, arms: 0.35 },         // 5 landed, crouched
 ];
 
 function spritePredator() {
-  const w = 96;
-  const h = 158;
+  // Painted at the sprite array's own height so it is never resampled.
+  const w = 120;
+  const h = 192;
   return PREDATOR_POSES.map((pose, i) => {
     const { cv, g } = canvasOf(w, h);
     drawPredator(g, w, h, pose, mulberry32(900 + i));
@@ -856,6 +910,75 @@ function spriteExtraction() {
   return readBack(cv);
 }
 
+/**
+ * A steel staff locker: tall, dented, with vent slats you can see out of.
+ * The open frame shows the door swung back on its hinge and a dark interior.
+ */
+function spriteLocker(open) {
+  const w = 72;
+  const h = 150;
+  const { cv, g } = canvasOf(w, h);
+  const rnd = mulberry32(open ? 512 : 511);
+  g.clearRect(0, 0, w, h);
+  g.imageSmoothingEnabled = true;
+  const x0 = w * 0.1;
+  const bw = w * 0.8;
+  // carcass
+  const body = g.createLinearGradient(x0, 0, x0 + bw, 0);
+  body.addColorStop(0, '#2a3036');
+  body.addColorStop(0.5, '#3a434b');
+  body.addColorStop(1, '#232a30');
+  g.fillStyle = body;
+  g.fillRect(x0, h * 0.02, bw, h * 0.98);
+  g.fillStyle = 'rgba(0,0,0,0.45)';
+  g.fillRect(x0, h * 0.02, bw, 3);
+  if (open) {
+    // dark interior, a coat hook, and the door seen edge-on to one side
+    g.fillStyle = '#07090b';
+    g.fillRect(x0 + 4, h * 0.05, bw - 8, h * 0.92);
+    g.fillStyle = '#4a535c';
+    g.fillRect(w * 0.48, h * 0.12, 4, 6);
+    g.fillStyle = '#39424a';
+    g.beginPath();
+    g.moveTo(x0, h * 0.04);
+    g.lineTo(x0 - w * 0.09, h * 0.09);
+    g.lineTo(x0 - w * 0.09, h * 0.95);
+    g.lineTo(x0, h);
+    g.closePath();
+    g.fill();
+  } else {
+    // door panel, inset
+    g.strokeStyle = 'rgba(10,12,14,0.7)';
+    g.lineWidth = 1.5;
+    g.strokeRect(x0 + 4, h * 0.05, bw - 8, h * 0.92);
+    // vent slats near the top — the view you get from inside
+    for (let i = 0; i < 6; i++) {
+      const y = h * 0.12 + i * 6;
+      g.fillStyle = '#0b0d10';
+      g.fillRect(x0 + bw * 0.22, y, bw * 0.56, 2.5);
+      g.fillStyle = 'rgba(150,165,180,0.35)';
+      g.fillRect(x0 + bw * 0.22, y + 2.5, bw * 0.56, 1);
+    }
+    // handle + latch
+    g.fillStyle = '#9aa4ad';
+    g.fillRect(x0 + bw * 0.78, h * 0.48, 3, h * 0.08);
+    g.fillStyle = '#c4ccd2';
+    g.fillRect(x0 + bw * 0.78, h * 0.48, 3, 2);
+    // a stencilled number
+    g.fillStyle = 'rgba(200,190,150,0.35)';
+    g.font = 'bold 10px monospace';
+    g.fillText(String(10 + Math.floor(rnd() * 80)), x0 + bw * 0.38, h * 0.62);
+  }
+  // dents and rust
+  blotches(g, w, h, rnd, 8, 'rgba(90,60,40,0.22)', 7);
+  blotches(g, w, h, rnd, 6, 'rgba(0,0,0,0.3)', 6);
+  // feet
+  g.fillStyle = '#111417';
+  g.fillRect(x0 + 2, h - 3, 5, 3);
+  g.fillRect(x0 + bw - 7, h - 3, 5, 3);
+  return readBack(cv);
+}
+
 function spriteBody() {
   const w = 64;
   const h = 40;
@@ -1092,6 +1215,8 @@ export function buildSpriteArray() {
     ['camera', a.camera],
     ['exit', a.exit],
     ['body', a.body],
+    ['locker', a.locker],
+    ['lockerOpen', a.lockerOpen],
   ];
   const stride = SPRITE_W * SPRITE_H * 4;
   const out = new Uint8Array(stride * entries.length);
@@ -1102,7 +1227,8 @@ export function buildSpriteArray() {
     const fit = Math.min(SPRITE_W / tex.w, SPRITE_H / tex.h);
     const dw = tex.w * fit;
     const dh = tex.h * fit;
-    g.imageSmoothingEnabled = false;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
     g.drawImage(texToCanvas(tex), (SPRITE_W - dw) / 2, (SPRITE_H - dh) / 2, dw, dh);
     out.set(readBack(cv).data, stride * i);
     index[name] = { layer: i, contentH: dh / SPRITE_H, aspect: tex.w / tex.h };
@@ -1151,6 +1277,8 @@ export function buildAtlas() {
     camera: spriteCamera(),
     exit: spriteExtraction(),
     body: spriteBody(),
+    locker: spriteLocker(false),
+    lockerOpen: spriteLocker(true),
   };
   return cached;
 }
