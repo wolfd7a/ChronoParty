@@ -1,9 +1,4 @@
-# ChronoParty
-
-A React + Vite app containing two games:
-
-- **Chrono-Party** — the original three-round, two-team card-guessing party game.
-- **Noctambule** — a first-person stealth heist horror game, under `src/games/noctambule/`.
+# Noctambule
 
 ```bash
 npm install
@@ -12,9 +7,6 @@ npm run build
 npm run lint
 ```
 
----
-
-## Noctambule
 
 A single-player, browser-native stealth heist with a horror problem. You are
 the thief. The thing hunting you through the building is **the Warden** — not a

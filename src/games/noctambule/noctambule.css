@@ -1,5 +1,5 @@
 /* Noctambule — self-contained styling. Scoped under .nct so it cannot leak into
-   the rest of ChronoParty. */
+   the page. */
 
 .nct {
   --nct-bg: #05070a;
