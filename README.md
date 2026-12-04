@@ -8,7 +8,7 @@ npm run lint
 ```
 
 
-A single-player, browser-native stealth heist with a horror problem. You are
+A single-player, browser-native, first-person stealth heist with a horror problem, rendered in real-time 3D. You are
 the thief. The thing hunting you through the building is **the Warden** — not a
 guard and not the police, but something the bank's insurers keep on retainer
 for nights like this one.
@@ -124,128 +124,82 @@ a virtual stick, the right half is look, and the action buttons sit bottom-right
 
 ### How it is built
 
-No engine, no game library, and **no binary assets** — every wall texture,
-normal map, sprite and sound is generated at runtime.
+React shell, three.js renderer, and **no binary assets** — every surface
+texture, normal map, character, light fixture and sound is generated at
+runtime. The simulation (AI, pathing, light, stealth, scoring) is renderer-
+agnostic: it emits a scene description every frame and either renderer draws it.
 
 ```
 src/games/noctambule/
-  NoctambuleGame.jsx React shell: briefing, HUD, locker view, pause, results
-  TabletMap.jsx      the in-fiction floorplan
-  noctambule.css     all styling, scoped under .nct
+  NoctambuleGame.jsx  React shell: title, loading, HUD, pause, results
+  i18n.js             French / English; engine lines are translated at the boundary
+  TabletMap.jsx       the in-fiction floorplan
+  noctambule.css      all styling, scoped under .nct
   engine/
-    textures.js      procedural surfaces (256 px) and sprites + derived normal/roughness/emissive/height
-    level.js         the building — rooms carved from solid, baked lightmap
-    pathfind.js      binary-heap grid A*
-    glrenderer.js    WebGL2 renderer (Ultra)
-    renderer.js      per-pixel software raycaster (Retro, and the fallback)
-    gl/glutil.js     small WebGL2 helpers
-    gl/shaders.js    GLSL: scene, sprites, bloom, composite
-    ai.js            the Warden's FSM (ceiling drop, locker search), drones, cameras
-    score.js         end-of-run grade and per-contract best
-    companion.js     Wren: behaviour, orders, and her bark book
-    voice.js         speech synthesis with priorities, cooldowns and subtitles
-    particles.js     dust, sparks and debris
-    audio.js         WebAudio synthesis — oscillators and one noise buffer
-    game.js          simulation, input, objectives, HUD bridge
+    game.js           simulation, input, objectives, HUD bridge
+    level.js          the building as a grid — rooms, doors, obstacles, light list
+    ai.js             the Warden's FSM (ceiling drop, locker search), drones, cameras
+    companion.js      Wren: behaviour, orders, and her bark book
+    pathfind.js       binary-heap grid A*
+    score.js          end-of-run grade and per-contract best
+    voice.js          speech synthesis (fr-FR / en-GB) with priorities and subtitles
+    audio.js          WebAudio synthesis — oscillators and one noise buffer
+    particles.js      dust, sparks and debris
+    textures.js       procedural surface painter (+ sprites for the retro path)
+    renderer.js       software raycaster (Retro, and the no-WebGL2 fallback)
+    three/
+      ThreeRenderer.js  frame orchestration, torch, fixture light pool, eye adaptation
+      space.js          grid ↔ metres, per-zone ceiling heights
+      world.js          the building as geometry: walls, lintels, trims, furniture, fixtures
+      materials.js      PBR texture sets + the high-resolution light bake
+      actors.js         procedural 3D rigs: the Warden, Wren, drones, cameras, lockers, loot
+      atmosphere.js     dust motes in the torch, debris and sparks
+      post.js           GTAO → bloom → grade → ACES → SMAA → film grain
 ```
 
-#### Two renderers
+#### The 3D renderer
 
-**Ultra — WebGL2.** The scene is one fullscreen fragment shader that raycasts
-the grid directly. That is an unusual choice and the right one here: the world
-is a uniform grid of unit-height boxes, so a DDA gives *exact* primary
-visibility with no geometry, no z-fighting and no LOD — and the same DDA is
-reusable for reflection rays and shadow rays, which is where most of the visual
-gain comes from.
+The grid stays the single source of truth — the AI paths on it, line of sight
+is traced through it, collisions resolve against it — and `three/world.js`
+turns it into a building in metres (1 cell = 1.25 m): walls with skirting,
+ceilings at the height each space deserves (the lobby is 6.4 m, the stairwell
+8.5 m, the sub-level 2.75 m), steel lintels over every door, fluted marble
+columns, a teller counter with glass to the ceiling, archive shelving full of
+boxes, server racks under cable trays, ductwork and pipes overhead, and a
+visible fixture for every light. Static geometry is merged per material, so
+the whole building is a few dozen draw calls.
 
-- Painted surfaces at 256 px. Fourteen materials — board-formed concrete,
-  veined marble, riveted vault plate, wainscoted office wall, a server rack of
-  mixed 1U/2U/4U kit, running-bond brick, glazing, a security door; polished,
-  trowelled, grated and carpeted floors; T-bar and soffit ceilings — each
-  painted in two passes: structure first (joints, plates, bricks, bars), which
-  is snapshotted as the height field, then the finish (stains, rust, salt
-  bloom, scuffs, grain), which only changes colour. So a coffee stain never
-  becomes a dent. All noise, stains and cracks wrap, so every tile is seamless.
-- Normal-mapped GGX surfaces. Normals are Sobel-derived from that structural
-  height at load; roughness and metalness are per material.
-- Parallax occlusion mapping close up. The same height, blurred and stretched,
-  is packed into albedo alpha, so the parallax and the shading agree: mortar
-  recedes between bricks and floor grating has real depth. Step count adapts to
-  the viewing angle and it fades out by 5.5 m.
-- No visible repeat. Each floor and ceiling cell mirrors its tile on a hashed
-  pair of axes (the tangent frame follows, so bumps still light correctly),
-  every cell shifts brightness a little, and room-scale grime in world space
-  runs continuously across cell borders and up the walls.
-- Seamless filtering. The tile uv is `fract()`ed per cell, which makes the
-  hardware's derivatives spike at every border and drop to the smallest mip —
-  a one-pixel grid over every floor. Gradients are instead taken from the
-  continuous world position and passed to `textureGrad`. Anisotropic filtering
-  (8× on High, 4× on Med, off on Low) keeps corridor floors
-  sharp at grazing angles.
-- Standing water. Two octaves of value noise put puddles on hard floors (never
-  on carpet or grating), with a damp shoreline, a faint shiver, and the
-  reflection ray at full strength — the corridor and every light in it
-  mirror in them.
-- The baked lightmap has no direction, so its *spatial gradient* stands in for
-  one — that is what makes brick and grating read as geometry rather than
-  wallpaper.
-- The torch is a real spotlight with diffuse, specular and a raymarched
-  volumetric cone. Because the light sits at the eye, nothing along the view ray
-  can occlude it, so the volumetrics need no shadow march.
-- Reflections come nearly free: reflect the view ray, run the DDA again,
-  Fresnel-mix. Polished marble and wet grating actually mirror the room.
-- Dynamic point lights — the Warden's lens, Wren's goggles, drone strobes —
-  cast real shadows via a third DDA.
-- Ambient occlusion read straight off the grid. No screen-space pass and no
-  temporal filter: the world is boxes, so the occluders are known exactly and a
-  few neighbour lookups buy creases and contact darkening.
-- Volumetric haze lit by sampling the same baked lightmap the surfaces use,
-  which means a doorway with a lit room behind it throws a real shaft for free —
-  the occlusion is already baked in. Dust drifts through it.
-- Soft contact shadows under characters, which is the difference between a
-  sprite standing in the room and a sticker floating in front of it.
-- Sprites are relit by the dynamic lights. A billboard has no normal, but its
-  alpha gradient implies one at the silhouette, which is enough to wrap a
-  drone's red strobe around the Warden's coat and give it a rim.
-- HDR throughout, then bright-pass bloom, an anamorphic streak off bright
-  sources, ACES filmic tonemapping, chromatic aberration, vignette, grain and
-  pre-quantisation dither.
-- Camera motion blur. Rotation dominates in a first-person game and moves
-  every pixel by the same amount, so one screen-space vector per frame is the
-  whole velocity buffer — computed from angular velocity and a fixed shutter so
-  the amount of blur does not depend on frame rate.
-- Renders at native resolution, so no upscale blur.
+- **Light is gameplay, so the picture uses the gameplay light.** The stealth
+  model reads `brightnessAt()` from a bake of the fixture list. The renderer
+  re-bakes the same list, with the same falloff and line-of-sight test, at
+  four texels per cell, and every material reads it as indirect irradiance
+  (plus a broad sheen as indirect specular, so marble picks up a lit room).
+  Where it looks dark, you are hard to see; where it looks bright, you are not.
+- The four nearest fixtures also get real-time point lights from a fixed pool
+  (no shader recompiles), faded in and out by distance, for highlights and shape.
+- **The torch is a shadow-casting spotlight** held in the right hand, so the
+  Warden throws a long shadow down the corridor when you catch it.
+- **Eye adaptation** is driven by the same bake at the player's position:
+  quick to stop down in the lobby, slow to open up in the dark.
+- **Characters are procedural rigs**, animated from the simulation — gait
+  phase from distance travelled, lean from speed, head tracking from what the
+  AI attends to. The Warden's greatcoat is a deforming surface whose hem is cut
+  into strips; it trails, flares on the ceiling drop and pools when it lands.
+  The lens slit is emissive and carries its own light.
+- Post: GTAO, bloom, a grade pass (rotational motion blur, chromatic aberration
+  and cold desaturation that rise with dread, heartbeat vignette, strobe
+  white-out, locker slats, screen-space torch haze), ACES, SMAA, film grain and
+  dither. Quality presets scale resolution, shadow map size, GTAO and SMAA, and
+  the adaptive governor still steps detail down on a slow GPU.
 
-**Retro — software.** The original per-pixel raycaster into an `ImageData`
-buffer at a low internal resolution, upscaled with smoothing off. It samples
-box-filtered 64 px copies of the same painted surfaces. Still a real
-lighting model — baked lightmap, 3D flashlight cone, fog, sprite z-buffer — and
-it holds 60 fps at 1120×700 on the CPU alone. It is both a deliberate look and
-the automatic fallback when WebGL2 or float render targets are unavailable.
+**Retro** is the original software raycaster, kept as a deliberate look and as
+the automatic fallback when WebGL2 is unavailable.
 
-Both consume an identical scene object; sprites are named rather than carrying a
-texture, so either renderer can resolve them.
+#### Language
 
-**Adaptive detail.** There is no way to know in advance what GPU the page landed
-on, so the engine watches its own frame time and steps the preset down (twice at
-most, never up, so it cannot oscillate) if it stays bad for a couple of seconds.
-
-**Light is a mechanic, not decoration.** `brightnessAt()` reads the same baked
-lightmap the renderer draws from, and feeds straight into how easily the
-Warden picks you up. The lobby is the brightest room in the building and the
-worst place to stand; the vault is emergency red; the service shaft is one dying
-sodium fixture and a lot of nothing.
-
-**Audio** is synthesised from oscillators and a single white-noise buffer, so
-the mix can respond continuously to game state — the drone bed detunes and opens
-its filter as dread rises, and the heartbeat rate is a direct function of how
-close the thing is.
-
-**The map** is carved from a solid grid rather than typed as ASCII: three
-vertical service corridors crossed by three horizontal ones, with nine rooms in
-the gaps. Every room has at least two ways out so a chase always has somewhere
-to go — except the vault, whose second exit is a maintenance hatch most players
-never find.
+French by default, English if the browser asks for it, switchable on the
+title screen and in the pause menu. Wren speaks through the browser's speech
+synthesis in the chosen language; subtitles-only is always available.
 
 In development, `window.__NCT__` exposes the running `Game` instance for
 poking at from the console.
