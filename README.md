@@ -133,7 +133,7 @@ src/games/noctambule/
   TabletMap.jsx      the in-fiction floorplan
   noctambule.css     all styling, scoped under .nct
   engine/
-    textures.js      procedural albedo atlas + derived normal/roughness/emissive
+    textures.js      procedural surfaces (256 px) and sprites + derived normal/roughness/emissive/height
     level.js         the building — rooms carved from solid, baked lightmap
     pathfind.js      binary-heap grid A*
     glrenderer.js    WebGL2 renderer (Ultra)
@@ -158,12 +158,30 @@ visibility with no geometry, no z-fighting and no LOD — and the same DDA is
 reusable for reflection rays and shadow rays, which is where most of the visual
 gain comes from.
 
-- Normal-mapped GGX surfaces. Normals are Sobel-derived from each texture's own
-  luminance at load; roughness and metalness are per material.
-- Parallax occlusion mapping close up. The same luminance, blurred and
-  stretched, is packed into albedo alpha as a height field, so the parallax and
-  the shading agree: mortar recedes between bricks and floor grating has real
-  depth. Step count adapts to the viewing angle and it fades out by 5.5 m.
+- Painted surfaces at 256 px. Fourteen materials — board-formed concrete,
+  veined marble, riveted vault plate, wainscoted office wall, a server rack of
+  mixed 1U/2U/4U kit, running-bond brick, glazing, a security door; polished,
+  trowelled, grated and carpeted floors; T-bar and soffit ceilings — each
+  painted in two passes: structure first (joints, plates, bricks, bars), which
+  is snapshotted as the height field, then the finish (stains, rust, salt
+  bloom, scuffs, grain), which only changes colour. So a coffee stain never
+  becomes a dent. All noise, stains and cracks wrap, so every tile is seamless.
+- Normal-mapped GGX surfaces. Normals are Sobel-derived from that structural
+  height at load; roughness and metalness are per material.
+- Parallax occlusion mapping close up. The same height, blurred and stretched,
+  is packed into albedo alpha, so the parallax and the shading agree: mortar
+  recedes between bricks and floor grating has real depth. Step count adapts to
+  the viewing angle and it fades out by 5.5 m.
+- No visible repeat. Each floor and ceiling cell mirrors its tile on a hashed
+  pair of axes (the tangent frame follows, so bumps still light correctly),
+  every cell shifts brightness a little, and room-scale grime in world space
+  runs continuously across cell borders and up the walls.
+- Seamless filtering. The tile uv is `fract()`ed per cell, which makes the
+  hardware's derivatives spike at every border and drop to the smallest mip —
+  a one-pixel grid over every floor. Gradients are instead taken from the
+  continuous world position and passed to `textureGrad`. Anisotropic filtering
+  (8× on High, 4× on Med, off on Low) keeps corridor floors
+  sharp at grazing angles.
 - Standing water. Two octaves of value noise put puddles on hard floors (never
   on carpet or grating), with a damp shoreline, a faint shiver, and the
   reflection ray at full strength — the corridor and every light in it
@@ -176,7 +194,7 @@ gain comes from.
   can occlude it, so the volumetrics need no shadow march.
 - Reflections come nearly free: reflect the view ray, run the DDA again,
   Fresnel-mix. Polished marble and wet grating actually mirror the room.
-- Dynamic point lights — the Warden's lens, Wren's visor, drone strobes —
+- Dynamic point lights — the Warden's lens, Wren's goggles, drone strobes —
   cast real shadows via a third DDA.
 - Ambient occlusion read straight off the grid. No screen-space pass and no
   temporal filter: the world is boxes, so the occluders are known exactly and a
@@ -199,7 +217,8 @@ gain comes from.
 - Renders at native resolution, so no upscale blur.
 
 **Retro — software.** The original per-pixel raycaster into an `ImageData`
-buffer at a low internal resolution, upscaled with smoothing off. Still a real
+buffer at a low internal resolution, upscaled with smoothing off. It samples
+box-filtered 64 px copies of the same painted surfaces. Still a real
 lighting model — baked lightmap, 3D flashlight cone, fog, sprite z-buffer — and
 it holds 60 fps at 1120×700 on the CPU alone. It is both a deliberate look and
 the automatic fallback when WebGL2 or float render targets are unavailable.

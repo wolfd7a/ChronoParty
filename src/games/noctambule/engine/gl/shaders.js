@@ -59,6 +59,7 @@ uniform sampler2DArray uNormal;   // rgb tangent normal, a roughness
 uniform sampler2DArray uEmissive;
 uniform float uMetal[14];
 uniform float uPom[14];       // parallax depth per layer, in uv units
+uniform int   uFlip[14];      // per-cell mirroring allowed: 0 none, 1 u, 2 half-turn, 3 any
 uniform int   uPomSteps;      // 0 disables parallax occlusion mapping
 uniform float uWet;           // puddle coverage on hard floors
 
@@ -341,6 +342,14 @@ void main() {
   float maxT = 60.0;
   Hit h = trace(uCam, rd2, uCamZ, tV, maxT);
 
+  // Texture gradients from the continuous world position, taken here while
+  // control flow is still uniform. uv itself is fract()ed per cell, so the
+  // hardware's own derivatives spike at every cell border and drop the
+  // smallest mip there — a one-pixel seam on every tile edge. Large steps
+  // (a silhouette between two surfaces) are clamped rather than trusted.
+  vec3 dPx = dFdx(h.p);
+  vec3 dPy = dFdy(h.p);
+
   vec3 V = normalize(vec3(-rd2, tV));   // surface -> eye
   vec3 col = vec3(0.0);
 
@@ -352,29 +361,59 @@ void main() {
       T = abs(N.x) > 0.5 ? vec3(0.0, N.x, 0.0) : vec3(-N.y, 0.0, 0.0);
       B = vec3(0.0, 0.0, -1.0);
     } else {
+      // Floors and ceilings both map uv = world xy.
       T = vec3(1.0, 0.0, 0.0);
-      B = vec3(0.0, N.z > 0.0 ? 1.0 : -1.0, 0.0);
+      B = vec3(0.0, 1.0, 0.0);
     }
+
+    // Break the tiling. Each floor and ceiling cell picks its own mirroring
+    // on both axes (the tangent frame follows, so bumps still light from the
+    // right side), and every cell gets a small brightness shift. A 4-way
+    // flip is enough that the eye stops finding the repeat in a long room.
+    vec2 cellId = floor(h.p.xy - h.n.xy * 0.5);
+    float cellH = hash12(cellId * 1.37 + float(h.kind) * 17.1 + h.n.xy * 5.3);
+    vec2 uv = h.uv;
+    int flipMode = h.kind == 0 ? 0 : uFlip[h.layer];
+    if (flipMode > 0) {
+      float fu = cellH < 0.5 ? -1.0 : 1.0;
+      float fv = fract(cellH * 7.31) < 0.5 ? -1.0 : 1.0;
+      vec2 fl = flipMode == 1 ? vec2(fu, 1.0) : flipMode == 2 ? vec2(fu) : vec2(fu, fv);
+      uv = mix(uv, 1.0 - uv, step(fl, vec2(0.0)));
+      T *= fl.x;
+      B *= fl.y;
+    }
+
+    // uv gradients: project the world-space screen derivatives onto the
+    // (possibly mirrored) tangent frame, so the anisotropic footprint points
+    // the way the texture actually runs in this cell.
+    vec2 gx = vec2(dot(dPx, T), dot(dPx, B));
+    vec2 gy = vec2(dot(dPy, T), dot(dPy, B));
+    gx *= min(1.0, 1.0 / max(length(gx), 1e-6));
+    gy *= min(1.0, 1.0 / max(length(gy), 1e-6));
 
     // Puddles first: standing water is flat, so it switches parallax off.
     // Not on carpet (it soaks) or grating (it drains).
     vec2 wet = (h.kind == 1 && h.layer != 11 && h.layer != 10) ? wetness(h.p.xy) : vec2(0.0);
 
-    vec2 uv = h.uv;
     float pomDepth = uPom[h.layer] * (1.0 - wet.x);
     if (uPomSteps > 0 && pomDepth > 0.0 && h.t < 5.5) {
-      // uv axes: walls use (T, B); floors and ceilings both map uv = world xy.
-      vec3 Tu = h.kind == 0 ? T : vec3(1.0, 0.0, 0.0);
-      vec3 Bu = h.kind == 0 ? B : vec3(0.0, 1.0, 0.0);
-      vec3 Vt = vec3(dot(V, Tu), dot(V, Bu), dot(V, h.n));
+      // T and B are the world directions of +u and +v, flips included.
+      vec3 Vt = vec3(dot(V, T), dot(V, B), dot(V, h.n));
       // Fade out with distance so there is no visible pop at the cut-off.
-      uv = parallaxUV(h.uv, h.layer, Vt, pomDepth * smoothstep(5.5, 3.0, h.t));
+      uv = parallaxUV(uv, h.layer, Vt, pomDepth * smoothstep(5.5, 3.0, h.t));
     }
 
-    vec3 alb = texture(uAlbedo, vec3(uv, float(h.layer))).rgb;
-    vec4 nr  = texture(uNormal, vec3(uv, float(h.layer)));
-    vec3 emi = texture(uEmissive, vec3(uv, float(h.layer))).rgb;
-    float rough = clamp(nr.a, 0.03, 1.0);
+    vec3 tc = vec3(uv, float(h.layer));
+    vec3 alb = textureGrad(uAlbedo, tc, gx, gy).rgb;
+    vec4 nr  = textureGrad(uNormal, tc, gx, gy);
+    vec3 emi = textureGrad(uEmissive, tc, gx, gy).rgb;
+
+    // Grime at room scale, in world space so it runs across cell borders and
+    // up walls continuously: two octaves, darker and rougher where dirty.
+    vec2 gp = h.p.xy + h.p.z * vec2(0.83, 0.41);
+    float grime = vnoise(gp * 0.55 + 3.7) * 0.65 + vnoise(gp * 2.3 - 9.1) * 0.35;
+    alb *= mix(0.74, 1.06, smoothstep(0.15, 0.85, grime)) * (0.93 + cellH * 0.14);
+    float rough = clamp(nr.a + (0.5 - grime) * 0.12, 0.03, 1.0);
     float metal = uMetal[h.layer];
 
     vec3 tn = nr.rgb * 2.0 - 1.0;
@@ -456,8 +495,11 @@ void main() {
           Hit rh = trace(org.xy, rdir, org.z, rtV, 26.0);
           vec3 refl = uFogColor;
           if (rh.hit) {
-            vec3 ra = texture(uAlbedo, vec3(rh.uv, float(rh.layer))).rgb;
-            vec3 re = texture(uEmissive, vec3(rh.uv, float(rh.layer))).rgb;
+            // Divergent control flow: no derivatives here, so pick a mip by
+            // distance. Reflections are soft anyway.
+            float rl = 2.5 + log2(1.0 + rh.t);
+            vec3 ra = textureLod(uAlbedo, vec3(rh.uv, float(rh.layer)), rl).rgb;
+            vec3 re = textureLod(uEmissive, vec3(rh.uv, float(rh.layer)), rl).rgb;
             refl = ra * bakedLight(rh.p.xy) * 1.3 + re * 3.0;
             refl = mix(refl, uFogColor, 1.0 - exp(-rh.t * uFogDensity * 1.4));
           }
@@ -657,6 +699,10 @@ void main() {
     float dist = length(Ld);
     float radius = uLightPos[i].w;
     if (dist > radius || dist < 0.35) continue;
+    // A light carried by this very sprite (Wren's goggles, the Warden's lens)
+    // sits in front of the billboard; letting it light its own owner just
+    // washes the lower body in its colour.
+    if (length(uLightPos[i].xy - vWorld) < 0.05) continue;
     Ld /= dist;
     float atten = pow(1.0 - dist / radius, 2.0);
     float wrap = max(dot(Ns, Ld) * 0.6 + 0.4, 0.0);

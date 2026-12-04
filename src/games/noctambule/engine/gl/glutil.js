@@ -112,6 +112,21 @@ export function createTextureArray(gl, opts) {
   return t;
 }
 
+/**
+ * Set anisotropic filtering on a mipmapped array texture, clamped to what the
+ * device offers. A no-op where the extension is missing. Returns the level
+ * actually applied.
+ */
+export function setAnisotropy(gl, tex, level) {
+  const ext = gl.getExtension('EXT_texture_filter_anisotropic');
+  if (!ext) return 1;
+  const max = gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+  const n = Math.max(1, Math.min(level, max));
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+  gl.texParameterf(gl.TEXTURE_2D_ARRAY, ext.TEXTURE_MAX_ANISOTROPY_EXT, n);
+  return n;
+}
+
 /** Colour-only framebuffer; `attachments` is a list of textures. */
 export function createFBO(gl, attachments) {
   const fbo = gl.createFramebuffer();

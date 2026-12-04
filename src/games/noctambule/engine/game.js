@@ -1073,7 +1073,9 @@ export class Game {
       out.push({ x: c.x, y: c.y, kind: 'camera', worldH: 0.11, z: 0.8, glow: c.disabled ? 0 : 0.4 });
     }
     for (const d of this.drones) {
-      out.push({ x: d.x, y: d.y, kind: 'drone', worldH: 0.17, z: 0.44 + Math.sin(d.bob) * 0.03, glow: 0.9 });
+      // Two rotor frames, alternated off the hover phase so each drone spins
+      // out of step with the others.
+      out.push({ x: d.x, y: d.y, kind: `drone${Math.floor(d.bob * 9) & 1}`, worldH: 0.17, z: 0.44 + Math.sin(d.bob) * 0.03, glow: 0.9 });
     }
     const ex = this.lv.extraction;
     out.push({ x: ex.x, y: ex.y, kind: 'exit', worldH: 0.8, z: 0, glow: 1 });
