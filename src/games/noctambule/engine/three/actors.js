@@ -292,9 +292,14 @@ class Warden {
     collar.castShadow = true;
     rig.root.add(collar);
 
+    // Lights never change visibility (that would recompile every lit
+    // material, right on the jump scare); they live in the scene and follow
+    // an anchor on the head, and only their intensity changes.
     this.light = new THREE.PointLight(0xad94ff, 0, 7, 2);
-    this.light.position.set(0, 0.1, 1.1);
-    rig.head.add(this.light);
+    this.lightAnchor = new THREE.Object3D();
+    this.lightAnchor.position.set(0, 0.1, 1.1);
+    rig.head.add(this.lightAnchor);
+    scene.add(this.light);
 
     this.blob = contactShadow(0.7);
     scene.add(this.blob);
@@ -319,6 +324,7 @@ class Warden {
     this.root.visible = !hidden;
     this.blob.visible = !hidden;
     this.light.intensity = 0;
+    this.lightOn = false;
     if (hidden) {
       this.prev = null;
       return;
@@ -389,6 +395,7 @@ class Warden {
     // the lens: flares on impact
     const flare = pr.state === PRED.DESCEND && pr.dropPhase === 'recover' ? 3 : 1;
     this.light.intensity = 1.8 * flare;
+    this.lightOn = true;
     this.mats.lens.emissiveIntensity = 18 * flare + Math.sin(t * 30) * 1.5;
 
     this.blob.position.set(x, 0.01, z);
@@ -499,8 +506,10 @@ class Partner {
     hoodDown.position.y = 0.28;
     rig.chest.joint.add(hoodDown);
     this.light = new THREE.PointLight(0x55ffa0, 0, 4.5, 2);
-    this.light.position.set(0, 0.11, 0.25);
-    rig.head.add(this.light);
+    this.lightAnchor = new THREE.Object3D();
+    this.lightAnchor.position.set(0, 0.11, 0.6);
+    rig.head.add(this.lightAnchor);
+    scene.add(this.light);
     this.blob = contactShadow(0.45);
     scene.add(this.blob);
     scene.add(this.root);
@@ -516,7 +525,10 @@ class Partner {
     const gone = w.state === WREN.GONE;
     this.root.visible = !gone;
     this.blob.visible = !gone;
-    if (gone) return;
+    if (gone) {
+      this.light.intensity = 0;
+      return;
+    }
     const x = w.x * CELL;
     const z = w.y * CELL;
     if (this.prev) this.speed = damp(this.speed, Math.min(6, Math.hypot(x - this.prev.x, z - this.prev.z) / Math.max(dt, 1e-3)), 10, dt);
@@ -537,7 +549,7 @@ class Partner {
     this.rig.chest.joint.scale.setScalar(1 + Math.sin(t * 2.2) * 0.02 * this.down);
     const pulse = downed ? 0.35 + 0.65 * Math.max(0, Math.sin(t * 3)) : 1;
     this.mats.visor.emissiveIntensity = 9 * pulse;
-    this.light.intensity = (w.state === WREN.HIDE ? 0.25 : 1.4) * pulse;
+    this.light.intensity = (w.state === WREN.HIDE ? 0.25 : downed ? 0.35 : 1.4) * pulse;
     this.blob.position.set(x, 0.01, z);
   }
 }
@@ -883,8 +895,8 @@ class LootModel {
       this.root.add(ring);
       this.ring = ring;
       this.glow = new THREE.PointLight(0xffb84a, 1.2, 3, 2);
-      this.glow.position.y = topY + 0.4;
-      this.root.add(this.glow);
+      this.glow.position.set(l.x * CELL, topY + 0.4, l.y * CELL);
+      scene.add(this.glow);
     }
     this.root.position.set(l.x * CELL, 0, l.y * CELL);
     this.root.rotation.y = ((l.id * 1.7) % 1) * 0.6 - 0.3;
@@ -900,6 +912,7 @@ class LootModel {
 
   update(t, focus) {
     this.root.visible = !this.ref.taken;
+    if (this.glow && this.ref.taken) this.glow.intensity = 0;
     if (!this.root.visible) return;
     if (this.ring) {
       this.ring.rotation.y = t * 0.6;
@@ -915,13 +928,15 @@ class LootModel {
 /* ------------------------------------------------------------------ */
 
 export class Actors {
-  constructor(scene, lv, U, heights) {
+  constructor(scene, lv, U, heights, droneCount = 4) {
     this.scene = scene;
     this.heights = heights;
     this.warden = new Warden(scene, U);
     this.wren = new Partner(scene, U);
-    this.drones = [];
     this.U = U;
+    // Built up front: every drone carries a light, and adding lights later
+    // would recompile every lit material mid-run.
+    this.drones = Array.from({ length: droneCount }, () => new DroneModel(scene, U));
     this.cameras = lv.cameras.map((c) => new CameraModel(scene, U, c, heights));
     this.lockers = lv.lockers.map((l) => new LockerModel(scene, U, l));
     this.loot = lv.loot.map((l) => new LootModel(scene, U, l));
@@ -933,8 +948,18 @@ export class Actors {
     this.wren.update(game.companion, dt, t);
     while (this.drones.length < game.drones.length) this.drones.push(new DroneModel(this.scene, this.U));
     game.drones.forEach((d, i) => this.drones[i].update(d, dt, t));
+    for (let i = game.drones.length; i < this.drones.length; i++) {
+      this.drones[i].root.visible = false;
+      this.drones[i].light.intensity = 0;
+    }
     for (const c of this.cameras) c.update(t);
     for (const l of this.lockers) l.update(game.hiddenIn, game.focus);
     for (const l of this.loot) l.update(t, game.focus);
+    // carried lights follow their anchors once the rigs are posed
+    for (const who of [this.warden, this.wren]) {
+      if (!who.root.visible) continue;
+      who.root.updateMatrixWorld(true);
+      who.lightAnchor.getWorldPosition(who.light.position);
+    }
   }
 }

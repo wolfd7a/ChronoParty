@@ -51,6 +51,8 @@ export class ThreeRenderer {
     r.toneMapping = THREE.NoToneMapping; // done in the post chain
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
+    // Shadows are refreshed by hand, only while the torch is on.
+    r.shadowMap.autoUpdate = false;
     this.gl = r;
     this.preset = presetFor(300);
 
@@ -105,8 +107,11 @@ export class ThreeRenderer {
     }
     this.heights = world.heights;
 
-    this.actors = new Actors(this.scene, lv, this.U, world.heights);
-    this.atmo = new Atmosphere(this.scene, this.camera, this.U);
+    this.actors = new Actors(this.scene, lv, this.U, world.heights, this.pendingDrones);
+    this.atmo = new Atmosphere(this.scene, this.camera, world.heights);
+    // Compile every material now, including ones that start off-screen, so
+    // the first sight of the Warden is not also the first shader compile.
+    this.gl.compile(this.scene, this.camera);
     this.post = new Post(this.gl, this.scene, this.camera, this.preset);
     this.post.setSize(this.size.w, this.size.h, this.gl.getPixelRatio());
   }
@@ -133,6 +138,7 @@ export class ThreeRenderer {
 
   render(scene) {
     const game = scene.game;
+    this.pendingDrones = game.drones.length;
     this.ensureLevel(scene.level);
     const p = game.player;
     const t = scene.time;
@@ -162,8 +168,9 @@ export class ThreeRenderer {
     const fl = scene.flashlight;
     // A flat falloff (decay 1) keeps the near field from blowing out
     // while still reaching down a corridor.
+    // castShadow stays constant: flipping it would recompile every material.
     this.torch.intensity = fl.on ? 11 * fl.intensity : 0;
-    this.torch.castShadow = fl.on;
+    this.gl.shadowMap.needsUpdate = fl.on;
 
     /* ---- nearest fixtures get real-time lights for specular and shape ---- */
     const lights = this.level.lights;

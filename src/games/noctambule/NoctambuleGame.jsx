@@ -90,6 +90,7 @@ export default function NoctambuleGame({ onExit }) {
   const [result, setResult] = useState(null);
   const [paused, setPaused] = useState(false);
   const [ready, setReady] = useState(false);
+  const [runId, setRunId] = useState(0);
   const [locked, setLocked] = useState(false);
   const [level, setLevel] = useState(null);
   const [tip] = useState(() => Math.floor(Math.random() * 5));
@@ -153,7 +154,7 @@ export default function NoctambuleGame({ onExit }) {
     // `quality` and `sound` are applied imperatively below so changing them
     // mid-heist never restarts the run.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, difficulty, graphics]);
+  }, [phase, difficulty, graphics, runId]);
 
   useEffect(() => {
     const g = gameRef.current;
@@ -199,6 +200,9 @@ export default function NoctambuleGame({ onExit }) {
     setHud(null);
     setPaused(false);
     setReady(false);
+    // A fresh canvas per run: a WebGL context outlives its renderer, and
+    // building a new renderer on a disposed one is asking for state leaks.
+    setRunId((n) => n + 1);
     setPhase('play');
   }, []);
 
@@ -327,9 +331,9 @@ export default function NoctambuleGame({ onExit }) {
 
   return (
     <div className="nct" ref={wrapRef}>
-      {/* Keyed on the mode: a canvas can only ever vend one context type, so
-          switching pipelines has to mint a fresh element. */}
-      <canvas key={graphics} ref={canvasRef} className="nct-canvas" onClick={grabPointer} />
+      {/* Keyed on mode and run: a canvas can only ever vend one context type,
+          and each run gets a clean context. */}
+      <canvas key={`${graphics}-${runId}`} ref={canvasRef} className="nct-canvas" onClick={grabPointer} />
 
       {!ready && phase === 'play' && (
         <div className="nct-loading">

@@ -9,7 +9,7 @@
  */
 
 import * as THREE from 'three';
-import { CELL } from './space.js';
+import { CELL, ceilAt } from './space.js';
 
 const BEAM_LEN = 9;
 
@@ -94,8 +94,9 @@ const MOTES = 900;
 const MOTE_BOX = 9;
 
 export class Atmosphere {
-  constructor(scene, camera) {
+  constructor(scene, camera, heights) {
     this.scene = scene;
+    this.heights = heights;
     this.camera = camera;
 
     // Beam: open cone, apex at the lens, pointing down local -y, which we
@@ -207,7 +208,8 @@ export class Atmosphere {
       const size = q.size * (1 + (1 - life) * q.grow) * fade;
       if (size < 0.004) continue;
       P.array[n * 3] = q.x * CELL;
-      P.array[n * 3 + 1] = q.z * 3.3;
+      // particle z is in storeys: 1 is the ceiling of the room it is in
+      P.array[n * 3 + 1] = q.z * ceilAt(this.heights, q.x, q.y);
       P.array[n * 3 + 2] = q.y * CELL;
       S.array[n] = size * 3.3;
       if (q.kind === 'spark') {

@@ -370,8 +370,10 @@ export class Game {
       this.updateInteraction(dt);
     } else {
       this.endSequence += dt;
-      this.blind = Math.max(0, this.blind - dt * 0.6);
     }
+    // Always fade the white-out — the wake-up flash after a capture and a
+    // drone strobe both happen while playing.
+    this.blind = Math.max(0, this.blind - dt * 0.6);
 
     this.updateThrown(dt);
 
