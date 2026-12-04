@@ -448,6 +448,8 @@ export function buildLevel() {
   });
   lv.cameras = CAMERAS.map((c, i) => ({ ...c, id: i, phase: i * 1.3, disabled: false }));
   lv.droneRoutes = DRONE_ROUTES;
+  // The 3D renderer dresses these as furniture instead of plain blocks.
+  lv.obstacles = OBSTACLES;
   lv.perches = PERCHES.map(([x, y]) => ({ x, y }));
   lv.lights = LIGHTS;
   lv.spawn = { ...SPAWN };

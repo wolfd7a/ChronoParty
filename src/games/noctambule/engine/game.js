@@ -14,7 +14,7 @@
 import { buildLevel, isWall, brightnessAt, zoneNameAt, MAP_W } from './level.js';
 import { buildAtlas, FLOOR } from './textures.js';
 import { Renderer } from './renderer.js';
-import { GLRenderer } from './glrenderer.js';
+import { ThreeRenderer } from './three/ThreeRenderer.js';
 import { AudioEngine } from './audio.js';
 import { Predator, Drone, updateCameras, DIFFICULTY, PRED } from './ai.js';
 import { Companion, ORDER, WREN } from './companion.js';
@@ -26,7 +26,9 @@ const WALK_SPEED = 2.65;
 const SPRINT_SPEED = 4.5;
 const CROUCH_SPEED = 1.3;
 const MOUSE_SENS = 0.0021;
-const MAX_PITCH = 0.42;
+// Radians. The 3D camera really pitches, so you can look up at a ceiling
+// that is about to give way.
+const MAX_PITCH = 1.15;
 
 /** Interactable terminals. The security desk is the only way to kill cameras. */
 const TERMINALS = [
@@ -48,7 +50,7 @@ export class Game {
     // canvas can only ever hand out one context type, so this is decided once
     // per canvas and the UI only offers the choice before a run starts.
     const wantGL = (opts.graphics || 'ultra') !== 'retro';
-    this.renderer = wantGL ? GLRenderer.tryCreate(canvas) : null;
+    this.renderer = wantGL ? ThreeRenderer.tryCreate(canvas) : null;
     this.graphics = this.renderer ? 'ultra' : 'retro';
     if (!this.renderer) this.renderer = new Renderer(canvas);
     this.audio = new AudioEngine();
@@ -1207,7 +1209,14 @@ export class Game {
         planeY: dirX * fovScale,
       },
       camZ: p.height,
-      horizonN: p.pitch + bobN + shakeY,
+      horizonN: Math.max(-0.42, Math.min(0.42, p.pitch)) + bobN + shakeY,
+      // 3D renderer: true camera pitch/roll/bob in radians and metres.
+      game: this,
+      pitch: p.pitch + shakeY * 2.2 + bobN * 0.6,
+      roll: bobX * 0.35 + shakeX * 0.8 + (this.leanRoll || 0),
+      bobY: bobN * 3.2,
+      fovScale: fovScale * 1.16,
+      hiddenView: !!this.hiddenIn,
       lights: this.buildLights(),
       groundShadows: this.buildGroundShadows(),
       haze: 0.022,
