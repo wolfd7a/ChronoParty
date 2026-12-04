@@ -20,6 +20,7 @@ import { Predator, Drone, updateCameras, DIFFICULTY, PRED } from './ai.js';
 import { Companion, ORDER, WREN } from './companion.js';
 import { Particles } from './particles.js';
 import { Voice, BARK } from './voice.js';
+import { T } from '../i18n.js';
 
 const PLAYER_RADIUS = 0.26;
 const WALK_SPEED = 2.65;
@@ -57,6 +58,7 @@ export class Game {
     this.onHud = opts.onHud || (() => {});
     this.onEnd = opts.onEnd || (() => {});
     this.onQuality = opts.onQuality || (() => {});
+    this.onReady = opts.onReady || (() => {});
     this.difficultyKey = opts.difficulty || 'pro';
     this.cfg = DIFFICULTY[this.difficultyKey] || DIFFICULTY.pro;
     this.quality = opts.quality || 300;
@@ -298,6 +300,12 @@ export class Game {
         this.governQuality(Math.min(200, rawMs));
       }
       this.draw();
+      if (!this.readySent) {
+        this.readySent = true;
+        // The first frame is the expensive one (world build + light bake);
+        // tell the shell it can drop the loading screen.
+        this.onReady();
+      }
     };
     this.raf = requestAnimationFrame(step);
   }
@@ -1000,7 +1008,7 @@ export class Game {
       strikesLeft: this.strikes,
       strikesMax: this.cfg.strikes,
       stats: { ...this.stats },
-      prize: this.prize?.label,
+      prize: T(this.prize?.label),
     });
     this.emitHud();
   }
@@ -1030,7 +1038,7 @@ export class Game {
   }
 
   pushMessage(text, t = 3.5) {
-    this.messages.push({ text, t });
+    this.messages.push({ text: T(text), t });
     if (this.messages.length > 4) this.messages.shift();
   }
 
@@ -1266,10 +1274,10 @@ export class Game {
       hidden: !!this.hiddenIn || (bright < 0.18 && !p.flashlightOn && p.crouching),
       inLocker: !!this.hiddenIn,
       lockerWitnessed: !!this.hiddenIn?.witnessed,
-      prize: this.prize?.label,
+      prize: T(this.prize?.label),
       prizeTaken: !!this.bag.prize,
-      zone: zoneNameAt(this.lv, p.x, p.y),
-      prompt: this.focus ? this.focus.prompt : null,
+      zone: T(zoneNameAt(this.lv, p.x, p.y)),
+      prompt: this.focus ? T(this.focus.prompt) : null,
       progress: this.focus && this.focus.type === 'terminal' ? this.focus.ref.progress : 0,
       cameraDetect: this.cameraPeak,
       messages: this.messages.map((m) => m.text),

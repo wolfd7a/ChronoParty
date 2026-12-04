@@ -12,6 +12,8 @@
  */
 
 /** Higher wins, and can interrupt anything of lower priority. */
+import { T, getLang, speechLang } from '../i18n.js';
+
 export const BARK = {
   CHATTER: 0,
   INFO: 1,
@@ -41,9 +43,14 @@ export class Voice {
     const choose = () => {
       const all = window.speechSynthesis.getVoices().filter((v) => !BANNED_VOICE.test(v.name));
       if (!all.length) return;
-      const en = all.filter((v) => /^en(-|_|$)/i.test(v.lang));
-      const pool = en.length ? en : all;
-      this.voice = pool.find((v) => /female|samantha|karen|serena|zira|aria|jenny|sonia/i.test(v.name))
+      const want = getLang();
+      this.voiceLang = want;
+      const local = all.filter((v) => new RegExp(`^${want}(-|_|$)`, 'i').test(v.lang));
+      const pool = local.length ? local : all;
+      // Prefer a natural/neural voice when the platform has one.
+      this.voice = pool.find((v) => /natural|neural|premium|enhanced/i.test(v.name) && /female|amélie|amelie|audrey|aurélie|denise|eloise|julie|celine|céline|marie|sonia|jenny|aria|samantha|serena/i.test(v.name))
+        || pool.find((v) => /natural|neural|premium|enhanced/i.test(v.name))
+        || pool.find((v) => /female|amélie|amelie|audrey|aurélie|denise|julie|celine|céline|marie|samantha|karen|serena|zira|aria|jenny|sonia/i.test(v.name))
         || pool.find((v) => v.default)
         || pool[0];
     };
@@ -82,6 +89,8 @@ export class Voice {
     if (this.current && priority <= this.currentPriority) return false;
 
     this.lastSpokenAt.set(line.id, now);
+    line = { ...line, text: T(line.text) };
+    if (this.supported && this.voiceLang !== getLang()) this.pickVoice();
     this.subtitle = line.text;
     this.subtitleTimer = Math.max(2.2, line.text.length * 0.055);
 
@@ -98,6 +107,7 @@ export class Voice {
       if (this.current) window.speechSynthesis.cancel();
       const u = new window.SpeechSynthesisUtterance(line.text);
       if (this.voice) u.voice = this.voice;
+      u.lang = speechLang();
       u.rate = 1.06;
       u.pitch = line.priority >= BARK.URGENT ? 1.12 : 0.95;
       u.volume = 0.85;
